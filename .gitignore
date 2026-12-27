@@ -11,6 +11,9 @@ ready.json
 .env.*
 
 # Python, local tooling and distribution files
+/WindowGuardZD/
+/ZoneDeck/
+/.deploy-*/
 __pycache__/
 *.py[cod]
 .venv/

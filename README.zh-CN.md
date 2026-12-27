@@ -13,24 +13,18 @@
 ## 快速开始
 
 ```text
-请按 https://github.com/wind127/window-guard-zonedeck 的快速开始下载 v1.2.0 Windows 便携包和校验文件，在个人目录校验后解压，运行只读自检并报告退出码，保持当前窗口不变，无需询问我的 PIN。
+请按 https://github.com/wind127/window-guard-zonedeck 的快速开始在个人目录运行一键部署，自动检测 ZoneDeck，缺失时下载并校验便携版，未运行时启动，最后报告联动自检退出码和程序路径，无需询问我的 PIN。
 ```
 
-使用 **Windows 10 或 11 x64**。单独启动 [ZoneDeck 4.0.0](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0)，配置一个能正常隐藏的工作区。启动联动版前先退出原版 Window Guard。请选择仅自己可写、未开启云同步的个人目录。首次启动会从现有 Window Guard 配置复制应用列表和 PIN 验证信息。如果没有原版配置，列表为空，需要自己设置 PIN。
+在 **Windows 10 或 11 x64** 上使用系统自带的 Windows PowerShell 5.1。无需预装原版 Window Guard、ZoneDeck 或 Python，部署无需管理员权限或 PIN。
 
-将 [v1.2.0 Windows x64 便携包](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.2.0/WindowGuardZD-1.2.0-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.2.0/SHA256SUMS.txt) 下载到同一个空目录。无需另装 Python。此版本未签名，Windows 可能提示未知发布者。在该目录打开 PowerShell，校验、解压并自检。
+1. 下载[仓库 ZIP](https://github.com/wind127/window-guard-zonedeck/archive/refs/heads/main.zip)，完整解压到仅自己可写、未开启云同步的个人目录。已有含部署脚本的便携包可直接使用。
+2. 双击 **`Deploy.cmd`**。脚本按需从 GitHub 下载并校验缺少的程序，复用正在运行的 ZoneDeck 或启动找到的副本，然后自动运行联动自检。ZoneDeck 首次启动可能弹出设置引导。
+3. 看到 **退出码 `0`**，表示托盘组件就绪且已连接 ZoneDeck。按输出路径找到 `WindowGuardZD.exe`。部署到此结束，保护尚未开启。
 
-```powershell
-$zip = "WindowGuardZD-1.2.0-windows-x64.zip"
-$expected = (Get-Content .\SHA256SUMS.txt -First 1).Split(" ")[0]
-if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw "SHA-256 mismatch" }
-if (Test-Path .\WindowGuardZD) { throw "Choose an empty directory" }
-Expand-Archive -LiteralPath $zip -DestinationPath .
-$exe = (Resolve-Path .\WindowGuardZD\WindowGuardZD.exe).Path
-(Start-Process $exe -ArgumentList "--check","--require-zone" -Wait -PassThru -WindowStyle Hidden).ExitCode
-```
+**已有 v1.2.0 便携包？** 该版本发布时未含部署脚本。将仓库中的 `Deploy.cmd` 和 `deploy.ps1` 一起复制到现有 `WindowGuardZD.exe` 旁边，再双击 `Deploy.cmd` 即可复用。
 
-**0** 表示托盘组件就绪且已连接 ZoneDeck，**2** 表示资源缺失，**3** 表示 ZoneDeck 未响应。自检不会打开窗口或读取用户配置。双击解压目录中的 `WindowGuardZD.exe` 启动，请保留旁边的 `_internal` 目录。
+**首次启用保护时**，在 ZoneDeck 中配置一个能正常隐藏的工作区。若原版 Window Guard 正在运行，请先退出，再双击 `WindowGuardZD.exe`。联动版会从已有的原版配置复制应用列表和 PIN 验证信息。没有原版配置时，列表为空，需要自己设置 PIN。
 
 **升级联动版时**，请在自检通过后退出旧版，备份整个 `data/` 目录。首次启动新版前，把 `data/` 复制到新版 `WindowGuardZD.exe` 旁边，即可保留 PIN、应用列表和触发记录。
 
@@ -59,6 +53,47 @@ $exe = (Resolve-Path .\WindowGuardZD\WindowGuardZD.exe).Path
 
 本工具适合短暂离席防窥。窗口可能短暂闪现，应用自行弹窗也可能被记为唤回，记录无法确认操作者身份。ZoneDeck 连接中断时已上锁的应用继续受保护，新的隐藏操作可能漏检。管理员权限的窗口可能无法隐藏。具备本机权限的人可以结束程序或修改文件。处理机密内容时，请用 **Win + L** 锁屏。
 
+## 部署选项与排错
+
+脚本查找同目录或 `WindowGuardZD\` 下的联动版，缺少时下载 v1.2.0 便携包和 `SHA256SUMS.txt`，校验后解压到 `WindowGuardZD\`。它会检测已安装的 ZoneDeck 和常用便携位置，找不到时才下载 [ZoneDeck 4.0.0 便携版](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0)，校验 SHA-256 后解压到联动版程序旁的 `ZoneDeck\`。
+
+若 ZoneDeck 正在运行但没有响应，脚本会重试连接，不会另开一个实例。自动查找时会跳过不完整或无法验证的副本。启动前会检查 `ZoneDeck.exe` 和 `config.exe`，支持官方 4.0.0 文件或同一发布者签名有效的 4.x 更新版。指定的路径无效或目标文件夹已被占用时，脚本会停止，不覆盖原有文件。
+
+在脚本目录打开 PowerShell 可直接获取退出码。若 ZoneDeck 便携版放在其他目录且尚未运行，请在第一行末尾加上 `-ZoneDeckPath "$HOME\Apps\ZoneDeck\ZoneDeck.exe"`，换成实际路径。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy.ps1
+$LASTEXITCODE
+```
+
+| 退出码 | 含义与处理 |
+| --- | --- |
+| `0` | 自检通过。需要保护时启动 `WindowGuardZD.exe`。 |
+| `1` | 部署失败。按提示检查目录权限、下载或校验结果。 |
+| `2` | 缺少联动版资源。请保留完整的 `_internal` 目录。 |
+| `3` | ZoneDeck 未响应。确认其已启动并完成首次设置，再重试。 |
+
+### 仅运行只读自检
+
+在 `WindowGuardZD.exe` 所在目录运行以下命令。自检不下载文件、不启动 ZoneDeck、不开窗口，也不读取用户配置。ZoneDeck 未运行时返回 `3`。
+
+```powershell
+(Start-Process .\WindowGuardZD.exe -ArgumentList "--check","--require-zone" -Wait -PassThru -WindowStyle Hidden).ExitCode
+```
+
+### 手动下载 v1.2.0
+
+将 [Windows x64 便携包](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.2.0/WindowGuardZD-1.2.0-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.2.0/SHA256SUMS.txt) 下载到同一个空目录。此版本未签名，Windows 可能提示未知发布者。在该目录打开 PowerShell，校验、解压后进入程序目录，即可运行上面的只读自检。
+
+```powershell
+$zip = "WindowGuardZD-1.2.0-windows-x64.zip"
+$expected = (Get-Content .\SHA256SUMS.txt -First 1).Split(" ")[0]
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw "SHA-256 mismatch" }
+if (Test-Path .\WindowGuardZD) { throw "Choose an empty directory" }
+Expand-Archive -LiteralPath $zip -DestinationPath .
+Set-Location .\WindowGuardZD
+```
+
 ## 从源码运行
 
 准备 Git 和带 Tk 的 64 位 Python 3.10–3.12，在 PowerShell 运行以下命令。
@@ -76,8 +111,8 @@ $LASTEXITCODE
 
 ## 构建与测试
 
-装好上述源码依赖后，在 PowerShell 7 运行 `.\build.ps1 -Python .\.venv\Scripts\python.exe`。脚本依次运行单元测试、独立非输入桌面上的界面测试和打包自检。输出在 `build\dist\WindowGuardZD`。请将 `_internal` 与可执行文件放在一起。重复构建时请使用新的 `-BuildRoot`。联动版入口为 `linked_guard.py`。
+装好上述源码依赖后，在 PowerShell 7 运行 `.\build.ps1 -Python .\.venv\Scripts\python.exe`。脚本依次运行单元测试、独立非输入桌面上的界面测试和打包自检。输出在 `build\dist\WindowGuardZD`，包含 `Deploy.cmd` 和 `deploy.ps1`。请将 `_internal` 与可执行文件放在一起。重复构建时请使用新的 `-BuildRoot`。联动版入口为 `linked_guard.py`。
 
 ## 项目来源
 
-本项目基于 Giorgos Xanthopoulos（Gexos）的 [Window Guard v0.6.1](https://github.com/Gexos/window-guard/tree/v0.6.1)，保留原模块、图标和 [MIT 许可](LICENSE)。这个独立版本增加了 ZoneDeck 状态监听、静默上锁和本地触发记录。[ZoneDeck](https://github.com/IvanHanloth/ZoneDeck) 需单独运行。另见[第三方组件说明](THIRD_PARTY.md)。
+本项目基于 Giorgos Xanthopoulos（Gexos）的 [Window Guard v0.6.1](https://github.com/Gexos/window-guard/tree/v0.6.1)，保留原模块、图标和 [MIT 许可](LICENSE)。这个独立版本增加了 ZoneDeck 状态监听、静默上锁和本地触发记录。[ZoneDeck](https://github.com/IvanHanloth/ZoneDeck) 作为独立进程运行。另见[第三方组件说明](THIRD_PARTY.md)。
