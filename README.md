@@ -1,0 +1,63 @@
+[English](README.md) · [简体中文](README.zh-CN.md)
+
+# Window Guard for ZoneDeck
+
+Step away from a Windows PC without leaving a PIN dialog on screen. When ZoneDeck hides your workspace, Window Guard quietly locks selected apps and asks for a PIN when one of their windows appears again.
+
+| 1 · Hide the workspace | 2 · Reopen an app | 3 · Check the outcome |
+| --- | --- | --- |
+| [![DemoNotes running and silently locked](docs/demo/silent-lock.png)](docs/demo/silent-lock.png) | [![PIN prompt for DemoNotes](docs/demo/pin-prompt.png)](docs/demo/pin-prompt.png) | [![Local log showing a failed attempt, cancellation and successful retry](docs/demo/activity.png)](docs/demo/activity.png) |
+
+Real UI on an isolated Windows desktop with a test app and simulated ZoneDeck events. Click to enlarge. The interface is in Simplified Chinese.
+
+## Quick start
+
+```text
+Follow the Quick start at https://github.com/wind127/window-guard-zonedeck to set up the app locally, run its read-only check, and report the exit code without changing my windows or asking me to share a PIN.
+```
+
+Use **Windows 10 or 11 x64**. Run [ZoneDeck 4.0.0](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0) separately and configure a workspace you can hide. Exit upstream Window Guard before starting this edition. Use a private, writable folder outside synced storage. On first launch, an existing Window Guard profile supplies a copy of your app list and PIN verifier. Otherwise the list is empty and you set your own PIN.
+
+From PowerShell with Git and 64-bit Python 3.10–3.12 including Tk, run these commands.
+
+```powershell
+git clone https://github.com/wind127/window-guard-zonedeck.git
+cd window-guard-zonedeck
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r versions.txt
+.\.venv\Scripts\python.exe linked_guard.py --check --require-zone
+$LASTEXITCODE
+```
+
+Exit **0** confirms the tray dependencies and ZoneDeck connection. **2** indicates missing tray or icon resources. **3** means ZoneDeck did not respond. The check opens no windows and reads no user profile. To start the UI, run `.\.venv\Scripts\pythonw.exe linked_guard.py`.
+
+### Try it with a non-sensitive window
+
+1. Look for **ZoneDeck 已连接** (connected). Choose **设置或更改 PIN** to set a 4–12 digit PIN if needed. Open a test app, then choose **添加应用** and select its running window.
+2. Hide the workspace using the configured ZoneDeck shortcut or double-click the middle mouse button if enabled. All apps on the protection list lock silently. You can also use **立即静默上锁** to lock directly.
+3. Bring the test window back. Cancel the PIN prompt and confirm it stays hidden. Reopen it and enter the correct PIN. Only that app unlocks. Three consecutive mistakes pause retries for 15 seconds.
+4. Open **触发记录** (activity) in the tray to check the time, executable, event and result. Closing the dashboard leaves the app in the tray. Choose **退出** to quit.
+
+## What counts as a trigger?
+
+| Action | Expected behavior |
+| --- | --- |
+| Hide the workspace | The read-only ZoneDeck status changes to hidden. All listed apps lock, including those outside this workspace. |
+| Minimize one window or change workspaces | No lock unless ZoneDeck reports a hidden workspace. If there is nothing to hide, use the manual lock. |
+| Restore the workspace | Each protected app showing a window can prompt separately. ZoneDeck's own password still applies if configured. |
+| Launch an already running app | A newly visible main window can trigger a prompt. If no window appears, use **解锁所选应用** (unlock selected). Restore windows held by ZoneDeck through ZoneDeck itself. |
+| Exit a previously locked app | It locks again after all matching processes exit. Background processes can delay this. |
+
+## Local data and limits
+
+The dashboard shows up to 200 entries from the last 30 local calendar days. Older daily files remain in `data/history/guard-history-YYYY-MM-DD.jsonl`. No PINs, window titles, screenshots or typed text are logged. The **entire `data/` folder is private**, including the PIN verifier and executable paths in `config.json`. Keep it out of bug reports and distribution archives.
+
+This is a visual privacy aid for short breaks. A window may flash briefly, and an automatic popup can count as a reopen. Logs cannot identify a person. If the ZoneDeck connection drops, existing locks stay in effect but new hide events can be missed. Elevated windows may resist hiding. Anyone with sufficient local access can stop the app or edit its files. Use **Win + L** for unattended confidential work.
+
+## Build and test
+
+After installing the source dependencies above, run `.\build.ps1 -Python .\.venv\Scripts\python.exe` in PowerShell 7. It runs the unit tests, a GUI test on a separate non-input desktop and a packaged self-check. Output goes to `build\dist\WindowGuardZD`. Keep `_internal` alongside the executable. Use a fresh `-BuildRoot` for each build. The entry point for this edition is `linked_guard.py`.
+
+## Credits
+
+Based on [Window Guard v0.6.1](https://github.com/Gexos/window-guard/tree/v0.6.1) by Giorgos Xanthopoulos (Gexos). Its original module and artwork retain their [MIT license](LICENSE). This independent edition adds the ZoneDeck status listener, silent locking and local activity history. [ZoneDeck](https://github.com/IvanHanloth/ZoneDeck) runs separately. See [third-party notices](THIRD_PARTY.md).

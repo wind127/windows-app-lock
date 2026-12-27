@@ -1,0 +1,167 @@
+"""Run as a script under test_desktop.run_isolated, never on the input desktop."""
+import ctypes as ct
+from ctypes import wintypes as wt
+import os
+from pathlib import Path
+from time import monotonic, sleep
+import tempfile
+import tkinter as tk
+import unittest
+import sys
+from importlib.util import find_spec
+
+def require_isolated():
+    u = ct.WinDLL('user32',use_last_error=True)
+    u.GetThreadDesktop.argtypes=[wt.DWORD]
+    u.GetThreadDesktop.restype=wt.HANDLE
+    desk = u.GetThreadDesktop(ct.windll.kernel32.GetCurrentThreadId())
+    input_flag=wt.BOOL(1)
+    size=wt.DWORD()
+    if not desk or not u.GetUserObjectInformationW(wt.HANDLE(desk),6,ct.byref(input_flag),ct.sizeof(input_flag),ct.byref(size)) or input_flag.value:
+        raise RuntimeError("Refusing to run on the interactive desktop")
+
+
+@unittest.skipUnless(__name__=='__main__','Run with test_desktop.run_isolated')
+class RealWindow(unittest.TestCase):
+    def test_windows_activation_and_pin(self):
+        require_isolated()
+        self.assertTrue(find_spec('linked_guard'), 'Linked desktop UI is not implemented')
+        import window_guard as wg
+        from linked_guard import LinkedGuard
+        from desktop_windows import DesktopWindows
+        from guard_history import History
+        import zone_status as zs
+        import uuid, threading, json
+        zs._PIPE=r'\\.\pipe\wg-fixture-'+uuid.uuid4().hex
+        zs._INTERVAL=.06
+        class Pipe(zs.ZoneWatcher):
+            def __init__(self):
+                super().__init__()
+                self.mode=False
+                self.running=True
+                self.good=0
+                self.ready=threading.Event()
+                threading.Thread(target=self.answer,daemon=True).start()
+                assert self.ready.wait(3)
+            def answer(self):
+                win=zs._win
+                while self.running:
+                    handle=win.CreateNamedPipe(zs._PIPE,win.PIPE_ACCESS_DUPLEX | win.FILE_FLAG_OVERLAPPED |
+                        win.FILE_FLAG_FIRST_PIPE_INSTANCE, win.PIPE_WAIT,1,4096,4096,0,0)
+                    try:
+                        op=win.ConnectNamedPipe(handle,overlapped=True)
+                        self.ready.set()
+                        op.GetOverlappedResult(True)
+                        op,_=win.ReadFile(handle,4096,overlapped=True)
+                        op.GetOverlappedResult(True)
+                        assert bytes(op.getbuffer())==b'{"cmd":"get_status"}\n'
+                        data=dict(type='status',hidden=self.mode,monitoring=True,auth_pending=False,active_deck='test')
+                        buf=json.dumps(data).encode()+b'\n'
+                        op,_=win.WriteFile(handle,buf,overlapped=True)
+                        op.GetOverlappedResult(True)
+                        self.good+=1
+                        try:
+                            ack,_=win.ReadFile(handle,1,overlapped=True)
+                            ack.GetOverlappedResult(True)
+                        except OSError:
+                            pass
+                    finally:
+                        win.CloseHandle(handle)
+            def post(self, mode):
+                self.mode=mode
+            def close(self):
+                super().close()
+                self.running=False
+                zs.read_status(300)
+        pwd='851276'
+        folder=Path(tempfile.mkdtemp(prefix="guard-check-"))
+        app=Path(sys.executable).name
+        root=tk.Tk()
+        root.withdraw()
+        # Two real Tk top-levels on a separate non-interactive test desktop.
+        win=tk.Toplevel(root)
+        win.title('private-not-for-log')
+        win.geometry('460x300+50+50')
+        root.update()
+        handle=int(win.frame(),16)
+        u=wg.user32
+        watcher=Pipe()
+        watcher.post(False)
+        cfg=dict(protected_apps=[dict(name=app,path=sys.executable)],pin=wg.make_pin(pwd))
+        class OwnFixture(DesktopWindows):
+            def accepts(self,name,hwnd,pid):
+                return pid==os.getpid() and hwnd in (0,handle)
+        windows=OwnFixture(cfg['protected_apps'])
+        desk=LinkedGuard(root,folder,cfg,watcher,windows,tray=False)
+        def pump(seconds=0.36):
+            stop=monotonic()+seconds
+            while monotonic()<stop:
+                root.update()
+                sleep(.008)
+        try:
+            pump()
+            self.assertTrue(u.IsWindowVisible(handle))
+            # ZoneDeck owns the initial hide. It should never trigger a PIN.
+            u.ShowWindow(handle,0)
+            watcher.post(True)
+            pump(.7)
+            self.assertIn(app,desk.guard.armed)
+            self.assertIsNone(desk.prompt)
+            self.assertEqual([],desk.guard.pending)
+            u.ShowWindow(handle,5)
+            pump()
+            self.assertFalse(u.IsWindowVisible(handle))
+            self.assertIsNotNone(desk.prompt)
+            self.assertTrue(desk.prompt.winfo_viewable())
+            self.assertTrue(desk.confirm.winfo_viewable())
+            self.assertLessEqual(desk.confirm.winfo_rooty()+desk.confirm.winfo_height(),
+                                 desk.prompt.winfo_rooty()+desk.prompt.winfo_height())
+            desk.pin_entry.insert(0,'000000')
+            desk.submit()
+            pump(.2)
+            self.assertFalse(u.IsWindowVisible(handle))
+            desk.dismiss()
+            pump(.4)
+            self.assertIsNone(desk.prompt)
+            self.assertFalse(u.IsWindowVisible(handle))
+            u.ShowWindow(handle,5)
+            pump()
+            self.assertIsNotNone(desk.prompt)
+            desk.pin_entry.insert(0,pwd)
+            desk.submit()
+            pump()
+            self.assertTrue(u.IsWindowVisible(handle))
+            self.assertIsNone(desk.prompt)
+            self.assertFalse(desk.guard.armed)
+            watcher.post(False)
+            pump(.22)
+            watcher.post(True)
+            pump()
+            self.assertFalse(u.IsWindowVisible(handle))
+            self.assertIsNone(desk.prompt)
+            desk.guard.request(app,manual=True)
+            pump()
+            desk.pin_entry.insert(0,pwd)
+            desk.submit()
+            pump()
+            self.assertTrue(u.IsWindowVisible(handle))
+            self.assertGreater(watcher.good,3)
+            desk.show()
+            desk.book.select(1)
+            pump(.3)
+            self.assertGreater(len(desk.history_list.get_children()),4)
+            self.assertTrue(desk.history_list.winfo_viewable())
+            self.assertGreater(desk.history_list.winfo_height(),75)
+            events=History(folder/'history').recent()
+            for value in ['待验证','已取消','失败','成功','已静默上锁']:
+                self.assertTrue(any(r['result']==value for r in events),value)
+            self.assertNotIn(pwd,str(events))
+            self.assertNotIn('private-not-for-log',str(events))
+            self.assertIn('time',events[0])
+        finally:
+            desk.shutdown()
+
+
+if __name__=='__main__':
+    require_isolated()
+    unittest.main(verbosity=2)

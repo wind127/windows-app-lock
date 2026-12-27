@@ -1,0 +1,63 @@
+[English](README.md) · [简体中文](README.zh-CN.md)
+
+# Window Guard · ZoneDeck 联动版
+
+临时离开 Windows 电脑时，用 ZoneDeck 隐藏工作区，选定的应用会静默上锁。等窗口再次出现，才弹出 PIN 验证框。
+
+| 1 · 隐藏后静默上锁 | 2 · 重新打开时验证 | 3 · 查看验证结果 |
+| --- | --- | --- |
+| [![演示程序仍在运行，已静默上锁](docs/demo/silent-lock.png)](docs/demo/silent-lock.png) | [![演示程序唤回时弹出 PIN 框](docs/demo/pin-prompt.png)](docs/demo/pin-prompt.png) | [![记录依次包含失败、取消和重试成功](docs/demo/activity.png)](docs/demo/activity.png) |
+
+点击图片可放大。截图来自隔离的 Windows 桌面，使用测试应用和模拟的 ZoneDeck 事件，展示真实的简体中文界面。
+
+## 快速开始
+
+```text
+请按 https://github.com/wind127/window-guard-zonedeck 的快速开始在本机部署，执行只读自检并返回退出码，保留我当前的窗口状态，PIN 由我在本机输入。
+```
+
+使用 **Windows 10 或 11 x64**。单独启动 [ZoneDeck 4.0.0](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0)，配置一个能正常隐藏的工作区。启动联动版前先退出原版 Window Guard。请选择仅自己可写、未开启云同步的个人目录。首次启动会从现有 Window Guard 配置复制应用列表和 PIN 验证信息。如果没有原版配置，列表为空，需要自己设置 PIN。
+
+准备 Git 和带 Tk 的 64 位 Python 3.10–3.12，在 PowerShell 运行以下命令。
+
+```powershell
+git clone https://github.com/wind127/window-guard-zonedeck.git
+cd window-guard-zonedeck
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r versions.txt
+.\.venv\Scripts\python.exe linked_guard.py --check --require-zone
+$LASTEXITCODE
+```
+
+退出码 **0** 表示托盘依赖就绪且已连接 ZoneDeck。**2** 表示托盘或图标资源缺失，**3** 表示 ZoneDeck 未响应。自检不会打开窗口或读取用户配置。要启动界面，请运行 `.\.venv\Scripts\pythonw.exe linked_guard.py`。
+
+### 用无敏感内容的窗口试一次
+
+1. 顶部应显示 **ZoneDeck 已连接**。需要时点 **设置或更改 PIN**，设置 4 至 12 位数字 PIN。打开测试应用，点 **添加应用**，选中正在运行的窗口。
+2. 按配置好的 ZoneDeck 隐藏热键，或在已启用时双击鼠标中键。保护列表中的所有应用都会静默上锁。也可以直接点 **立即静默上锁**。
+3. 重新显示测试窗口。取消验证后，窗口应继续隐藏。再次打开并输入正确的 PIN，只有这个应用会解锁。连续输错 3 次会暂停验证 15 秒。
+4. 从托盘打开 **触发记录**，查看时间、程序文件名、事件和结果。关闭主界面后程序会驻留托盘，点 **退出** 才会结束运行。
+
+## 哪些操作会触发验证？
+
+| 操作 | 预期行为 |
+| --- | --- |
+| 隐藏工作区 | 联动版从只读接口检测到 ZoneDeck 进入隐藏状态后，锁定保护列表里的全部应用，包括当前工作区以外的应用。 |
+| 最小化窗口或切换工作区 | 只有 ZoneDeck 报告进入隐藏状态才会上锁。没有可隐藏窗口时，可以手动上锁。 |
+| 恢复工作区 | 重新显示窗口的每个受限应用可能分别弹出验证框。ZoneDeck 自己设置的密码仍然有效。 |
+| 再次启动已运行的应用 | 有主窗口重新显示时可以触发验证。没出现窗口时可点 **解锁所选应用**。由 ZoneDeck 收起的原窗口仍需通过 ZoneDeck 恢复。 |
+| 退出曾经上锁的应用 | 所有匹配进程退出后重新上锁。后台进程可能延迟这一步。 |
+
+## 本机数据和使用边界
+
+界面显示最近 30 个本地自然日内的最新 200 条记录。每日文件保存在 `data/history/guard-history-YYYY-MM-DD.jsonl`，旧文件继续保留。日志不记录 PIN、窗口标题、截图或输入内容。**整个 `data/` 目录都是私有数据**，其中 `config.json` 包含 PIN 验证信息和程序路径。请勿随问题反馈或分发包上传。
+
+本工具适合短暂离席防窥。窗口可能短暂闪现，应用自行弹窗也可能被记为唤回，记录无法确认操作者身份。ZoneDeck 连接中断时已上锁的应用继续受保护，新的隐藏操作可能漏检。管理员权限的窗口可能无法隐藏。具备本机权限的人可以结束程序或修改文件。处理机密内容时，请用 **Win + L** 锁屏。
+
+## 构建与测试
+
+装好上述源码依赖后，在 PowerShell 7 运行 `.\build.ps1 -Python .\.venv\Scripts\python.exe`。脚本依次运行单元测试、独立非输入桌面上的界面测试和打包自检。输出在 `build\dist\WindowGuardZD`。请将 `_internal` 与可执行文件放在一起。重复构建时请使用新的 `-BuildRoot`。联动版入口为 `linked_guard.py`。
+
+## 项目来源
+
+本项目基于 Giorgos Xanthopoulos（Gexos）的 [Window Guard v0.6.1](https://github.com/Gexos/window-guard/tree/v0.6.1)，保留原模块、图标和 [MIT 许可](LICENSE)。这个独立版本增加了 ZoneDeck 状态监听、静默上锁和本地触发记录。[ZoneDeck](https://github.com/IvanHanloth/ZoneDeck) 需单独运行。另见[第三方组件说明](THIRD_PARTY.md)。

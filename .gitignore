@@ -1,0 +1,29 @@
+# Runtime files can contain a PIN verifier, application paths or activity.
+data/
+history/
+*.jsonl
+*.log
+*.pending
+config.json
+state.json
+ready.json
+.env
+.env.*
+
+# Python, local tooling and distribution files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.idea/
+.vscode/
+build/
+dist/
+*.spec
+*.exe
+*.zip
+*.7z
+*.tar.gz
+Thumbs.db
+Desktop.ini

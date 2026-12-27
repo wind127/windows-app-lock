@@ -1,0 +1,23 @@
+# Third-party software · 第三方组件
+
+This is an independent integration for Windows. It does not redistribute ZoneDeck. The MIT terms in [LICENSE](LICENSE) cover the application. Dependencies retain their own licenses.
+
+本联动版是独立项目，未包含 ZoneDeck。应用采用 [MIT 许可](LICENSE)，第三方依赖保留各自的许可证。
+
+| Component / 组件 | Use / 用途 | Source and terms / 来源和许可 |
+| --- | --- | --- |
+| Window Guard 0.6.1 | Original `window_guard.py`, application and tray icons / 原始模块和图标 | [Gexos, MIT](https://github.com/Gexos/window-guard/tree/v0.6.1) |
+| ZoneDeck 4.0.0 | External program, read-only status via a named pipe / 独立程序，通过命名管道只读查询 | [ZoneDeck, GPL-3.0](https://github.com/IvanHanloth/ZoneDeck/tree/v4.0.0) |
+| pystray 0.19.5 | System tray / 托盘 | [Moses Palmér, LGPL-3.0-or-later](https://pypi.org/project/pystray/0.19.5/) |
+| Pillow 12.3.0 | Reading icon files / 读取图标 | [Pillow, MIT-CMU and included notices](https://pypi.org/project/pillow/12.3.0/) |
+| six 1.17.0 | pystray dependency / 托盘组件依赖 | [six, MIT](https://pypi.org/project/six/1.17.0/) |
+| Python and Tcl/Tk | Runtime and desktop widgets / 运行时和窗口组件 | [Python license and notices](https://docs.python.org/3/license.html) · [Tcl/Tk](https://www.tcl-lang.org/software/tcltk/license.html) |
+| PyInstaller 6.22.3 | Packaging and bootloader / 打包和引导程序 | [License and bootloader exception](https://pyinstaller.org/en/stable/license.html) |
+
+## Rebuild with a different tray library
+
+pystray is used unmodified. You may modify it, replace it with a compatible version and debug your changes. In a clean source checkout, create the virtual environment in the [Quick start](README.md#quick-start). Replace the `pystray` directory under `.venv\Lib\site-packages` with your modified sources, then run `.\build.ps1 -Python .\.venv\Scripts\python.exe -BuildRoot .\build\custom`. The application source, build scripts and tests are in this repository. When redistributing a binary, include the relevant third-party notices and applicable source materials.
+
+## 使用修改后的托盘库重新构建
+
+项目使用未经改动的 pystray。你可以修改、替换和调试这个库。请先按[快速开始](README.zh-CN.md#快速开始)在干净的源码目录里建立虚拟环境，用修改后的源码替换 `.venv\Lib\site-packages` 下的 `pystray` 目录，再运行 `.\build.ps1 -Python .\.venv\Scripts\python.exe -BuildRoot .\build\custom`。仓库提供应用源码、构建脚本和测试。分发二进制时请附带相应的第三方声明和必要的源码。
