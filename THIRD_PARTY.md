@@ -14,6 +14,12 @@ This is an independent integration for Windows. It does not redistribute ZoneDec
 | Python and Tcl/Tk | Runtime and desktop widgets / 运行时和窗口组件 | [Python license and notices](https://docs.python.org/3/license.html) · [Tcl/Tk](https://www.tcl-lang.org/software/tcltk/license.html) |
 | PyInstaller 6.22.3 | Packaging and bootloader / 打包和引导程序 | [License and bootloader exception](https://pyinstaller.org/en/stable/license.html) |
 
+## Portable release · 便携版
+
+The Windows ZIP contains the license texts in `licenses/`, the matching application sources in `sources/application.zip` and the unmodified pure Python pystray wheel in `sources/`. Open the wheel as a ZIP to read or edit its Python sources. The Windows runtime components come from [CPython 3.12.11 for Windows x64](https://github.com/astral-sh/python-build-standalone/releases/tag/20250818).
+
+Windows 便携包中的 `licenses/` 提供许可原文，`sources/application.zip` 提供对应的应用源码，`sources/` 还包含未经改动的 pystray 纯 Python wheel。按 ZIP 格式打开 wheel 即可查看和修改源码。Windows 运行时来自上方链接中的 CPython 3.12.11 x64 发行包。
+
 ## Rebuild with a different tray library
 
 pystray is used unmodified. You may modify it, replace it with a compatible version and debug your changes. In a clean source checkout, create the virtual environment in the [Quick start](README.md#quick-start). Replace the `pystray` directory under `.venv\Lib\site-packages` with your modified sources, then run `.\build.ps1 -Python .\.venv\Scripts\python.exe -BuildRoot .\build\custom`. The application source, build scripts and tests are in this repository. When redistributing a binary, include the relevant third-party notices and applicable source materials.

@@ -13,23 +13,24 @@
 ## 快速开始
 
 ```text
-请按 https://github.com/wind127/window-guard-zonedeck 的快速开始在本机部署，执行只读自检并返回退出码，保留我当前的窗口状态，PIN 由我在本机输入。
+请按 https://github.com/wind127/window-guard-zonedeck 下载 Windows 便携包和校验文件，在个人目录校验后解压，运行只读自检并报告退出码，保持当前窗口不变，PIN 由我在本机输入。
 ```
 
 使用 **Windows 10 或 11 x64**。单独启动 [ZoneDeck 4.0.0](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0)，配置一个能正常隐藏的工作区。启动联动版前先退出原版 Window Guard。请选择仅自己可写、未开启云同步的个人目录。首次启动会从现有 Window Guard 配置复制应用列表和 PIN 验证信息。如果没有原版配置，列表为空，需要自己设置 PIN。
 
-准备 Git 和带 Tk 的 64 位 Python 3.10–3.12，在 PowerShell 运行以下命令。
+将 [Windows x64 便携包](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.0.0/WindowGuardZD-1.0.0-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.0.0/SHA256SUMS.txt) 下载到同一个空目录。无需另装 Python。此版本未签名，Windows 可能提示未知发布者。在该目录打开 PowerShell，校验、解压并自检。
 
 ```powershell
-git clone https://github.com/wind127/window-guard-zonedeck.git
-cd window-guard-zonedeck
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r versions.txt
-.\.venv\Scripts\python.exe linked_guard.py --check --require-zone
-$LASTEXITCODE
+$zip = "WindowGuardZD-1.0.0-windows-x64.zip"
+$expected = (Get-Content .\SHA256SUMS.txt -First 1).Split(" ")[0]
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw "SHA-256 mismatch" }
+if (Test-Path .\WindowGuardZD) { throw "Choose an empty directory" }
+Expand-Archive -LiteralPath $zip -DestinationPath .
+$exe = (Resolve-Path .\WindowGuardZD\WindowGuardZD.exe).Path
+(Start-Process $exe -ArgumentList "--check","--require-zone" -Wait -PassThru -WindowStyle Hidden).ExitCode
 ```
 
-退出码 **0** 表示托盘依赖就绪且已连接 ZoneDeck。**2** 表示托盘或图标资源缺失，**3** 表示 ZoneDeck 未响应。自检不会打开窗口或读取用户配置。要启动界面，请运行 `.\.venv\Scripts\pythonw.exe linked_guard.py`。
+**0** 表示托盘组件就绪且已连接 ZoneDeck，**2** 表示资源缺失，**3** 表示 ZoneDeck 未响应。自检不会打开窗口或读取用户配置。双击解压目录中的 `WindowGuardZD.exe` 启动，请保留旁边的 `_internal` 目录。
 
 ### 用无敏感内容的窗口试一次
 
@@ -53,6 +54,21 @@ $LASTEXITCODE
 界面显示最近 30 个本地自然日内的最新 200 条记录。每日文件保存在 `data/history/guard-history-YYYY-MM-DD.jsonl`，旧文件继续保留。日志不记录 PIN、窗口标题、截图或输入内容。**整个 `data/` 目录都是私有数据**，其中 `config.json` 包含 PIN 验证信息和程序路径。请勿随问题反馈或分发包上传。
 
 本工具适合短暂离席防窥。窗口可能短暂闪现，应用自行弹窗也可能被记为唤回，记录无法确认操作者身份。ZoneDeck 连接中断时已上锁的应用继续受保护，新的隐藏操作可能漏检。管理员权限的窗口可能无法隐藏。具备本机权限的人可以结束程序或修改文件。处理机密内容时，请用 **Win + L** 锁屏。
+
+## 从源码运行
+
+准备 Git 和带 Tk 的 64 位 Python 3.10–3.12，在 PowerShell 运行以下命令。
+
+```powershell
+git clone https://github.com/wind127/window-guard-zonedeck.git
+cd window-guard-zonedeck
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r versions.txt
+.\.venv\Scripts\python.exe linked_guard.py --check --require-zone
+$LASTEXITCODE
+```
+
+退出码 **0** 表示托盘依赖就绪且已连接 ZoneDeck。**2** 表示托盘或图标资源缺失，**3** 表示 ZoneDeck 未响应。自检不会打开窗口或读取用户配置。要启动界面，请运行 `.\.venv\Scripts\pythonw.exe linked_guard.py`。
 
 ## 构建与测试
 

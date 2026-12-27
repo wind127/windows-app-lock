@@ -13,23 +13,24 @@ Real UI on an isolated Windows desktop with a test app and simulated ZoneDeck ev
 ## Quick start
 
 ```text
-Follow the Quick start at https://github.com/wind127/window-guard-zonedeck to set up the app locally, run its read-only check, and report the exit code without changing my windows or asking me to share a PIN.
+Use https://github.com/wind127/window-guard-zonedeck to download the Windows ZIP and checksum, verify and extract the package in a private folder, then report the read-only check exit code without changing my windows or requesting a PIN.
 ```
 
 Use **Windows 10 or 11 x64**. Run [ZoneDeck 4.0.0](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0) separately and configure a workspace you can hide. Exit upstream Window Guard before starting this edition. Use a private, writable folder outside synced storage. On first launch, an existing Window Guard profile supplies a copy of your app list and PIN verifier. Otherwise the list is empty and you set your own PIN.
 
-From PowerShell with Git and 64-bit Python 3.10–3.12 including Tk, run these commands.
+Download the [portable Windows x64 ZIP](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.0.0/WindowGuardZD-1.0.0-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.0.0/SHA256SUMS.txt) into the same empty folder. Python is included. This build is unsigned. Windows may display an unknown publisher warning. Open PowerShell there to verify, unpack and test.
 
 ```powershell
-git clone https://github.com/wind127/window-guard-zonedeck.git
-cd window-guard-zonedeck
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r versions.txt
-.\.venv\Scripts\python.exe linked_guard.py --check --require-zone
-$LASTEXITCODE
+$zip = "WindowGuardZD-1.0.0-windows-x64.zip"
+$expected = (Get-Content .\SHA256SUMS.txt -First 1).Split(" ")[0]
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw "SHA-256 mismatch" }
+if (Test-Path .\WindowGuardZD) { throw "Choose an empty directory" }
+Expand-Archive -LiteralPath $zip -DestinationPath .
+$exe = (Resolve-Path .\WindowGuardZD\WindowGuardZD.exe).Path
+(Start-Process $exe -ArgumentList "--check","--require-zone" -Wait -PassThru -WindowStyle Hidden).ExitCode
 ```
 
-Exit **0** confirms the tray dependencies and ZoneDeck connection. **2** indicates missing tray or icon resources. **3** means ZoneDeck did not respond. The check opens no windows and reads no user profile. To start the UI, run `.\.venv\Scripts\pythonw.exe linked_guard.py`.
+**0** means the tray components and ZoneDeck connection are ready. **2** indicates missing resources. **3** means ZoneDeck did not respond. The check opens no windows and reads no user profile. To start, double-click `WindowGuardZD.exe` in the extracted folder. Keep `_internal` next to it.
 
 ### Try it with a non-sensitive window
 
@@ -53,6 +54,21 @@ Exit **0** confirms the tray dependencies and ZoneDeck connection. **2** indicat
 The dashboard shows up to 200 entries from the last 30 local calendar days. Older daily files remain in `data/history/guard-history-YYYY-MM-DD.jsonl`. No PINs, window titles, screenshots or typed text are logged. The **entire `data/` folder is private**, including the PIN verifier and executable paths in `config.json`. Keep it out of bug reports and distribution archives.
 
 This is a visual privacy aid for short breaks. A window may flash briefly, and an automatic popup can count as a reopen. Logs cannot identify a person. If the ZoneDeck connection drops, existing locks stay in effect but new hide events can be missed. Elevated windows may resist hiding. Anyone with sufficient local access can stop the app or edit its files. Use **Win + L** for unattended confidential work.
+
+## Run from source
+
+From PowerShell with Git and 64-bit Python 3.10–3.12 including Tk, run these commands.
+
+```powershell
+git clone https://github.com/wind127/window-guard-zonedeck.git
+cd window-guard-zonedeck
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r versions.txt
+.\.venv\Scripts\python.exe linked_guard.py --check --require-zone
+$LASTEXITCODE
+```
+
+Exit **0** confirms the tray dependencies and ZoneDeck connection. **2** indicates missing tray or icon resources. **3** means ZoneDeck did not respond. The check opens no windows and reads no user profile. To start the UI, run `.\.venv\Scripts\pythonw.exe linked_guard.py`.
 
 ## Build and test
 
