@@ -8,20 +8,20 @@
 | --- | --- | --- |
 | [![演示程序仍在运行，已静默上锁](docs/demo/silent-lock.png)](docs/demo/silent-lock.png) | [![演示程序唤回时弹出 PIN 框](docs/demo/pin-prompt.png)](docs/demo/pin-prompt.png) | [![记录依次包含失败、取消和重试成功](docs/demo/activity.png)](docs/demo/activity.png) |
 
-点击图片可放大。截图来自隔离的 Windows 桌面，使用测试应用和模拟的 ZoneDeck 事件，展示真实的简体中文界面。
+以上为 v1.1.0 简体中文浅色界面的真实截图，点击可放大。演示在隔离的 Windows 桌面上进行，使用测试数据并模拟 ZoneDeck 事件。
 
 ## 快速开始
 
 ```text
-请按 https://github.com/wind127/window-guard-zonedeck 下载 Windows 便携包和校验文件，在个人目录校验后解压，运行只读自检并报告退出码，保持当前窗口不变，PIN 由我在本机输入。
+请按 https://github.com/wind127/window-guard-zonedeck 的快速开始下载 v1.1.0 Windows 便携包和校验文件，在个人目录校验后解压，运行只读自检并报告退出码，保持当前窗口不变，无需询问我的 PIN。
 ```
 
 使用 **Windows 10 或 11 x64**。单独启动 [ZoneDeck 4.0.0](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0)，配置一个能正常隐藏的工作区。启动联动版前先退出原版 Window Guard。请选择仅自己可写、未开启云同步的个人目录。首次启动会从现有 Window Guard 配置复制应用列表和 PIN 验证信息。如果没有原版配置，列表为空，需要自己设置 PIN。
 
-将 [Windows x64 便携包](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.0.0/WindowGuardZD-1.0.0-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.0.0/SHA256SUMS.txt) 下载到同一个空目录。无需另装 Python。此版本未签名，Windows 可能提示未知发布者。在该目录打开 PowerShell，校验、解压并自检。
+将 [v1.1.0 Windows x64 便携包](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.1.0/WindowGuardZD-1.1.0-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.1.0/SHA256SUMS.txt) 下载到同一个空目录。无需另装 Python。此版本未签名，Windows 可能提示未知发布者。在该目录打开 PowerShell，校验、解压并自检。
 
 ```powershell
-$zip = "WindowGuardZD-1.0.0-windows-x64.zip"
+$zip = "WindowGuardZD-1.1.0-windows-x64.zip"
 $expected = (Get-Content .\SHA256SUMS.txt -First 1).Split(" ")[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw "SHA-256 mismatch" }
 if (Test-Path .\WindowGuardZD) { throw "Choose an empty directory" }
@@ -34,10 +34,10 @@ $exe = (Resolve-Path .\WindowGuardZD\WindowGuardZD.exe).Path
 
 ### 用无敏感内容的窗口试一次
 
-1. 顶部应显示 **ZoneDeck 已连接**。需要时点 **设置或更改 PIN**，设置 4 至 12 位数字 PIN。打开测试应用，点 **添加应用**，选中正在运行的窗口。
+1. 确认界面显示 **ZoneDeck 已连接**。若尚未设置 PIN，点 **设置 PIN**，输入 4 至 12 位数字。设置后按钮变为 **更改 PIN**。打开测试应用，进入 **保护应用** → **添加应用**，选择该应用的窗口。
 2. 按配置好的 ZoneDeck 隐藏热键，或在已启用时双击鼠标中键。保护列表中的所有应用都会静默上锁。也可以直接点 **立即静默上锁**。
-3. 重新显示测试窗口。取消验证后，窗口应继续隐藏。再次打开并输入正确的 PIN，只有这个应用会解锁。连续输错 3 次会暂停验证 15 秒。
-4. 从托盘打开 **触发记录**，查看时间、程序文件名、事件和结果。关闭主界面后程序会驻留托盘，点 **退出** 才会结束运行。
+3. 重新显示测试窗口，取消验证后，窗口应继续隐藏。再次打开并输入正确的 PIN，只有这个应用会解锁。输错时验证框会提示错误，连续输错 3 次会暂停验证 15 秒。
+4. 从主界面或托盘打开 **触发记录**，查看时间、程序文件名、事件和结果。点 **收起到托盘** 后保护继续生效，点 **退出** 才会结束运行。
 
 ## 哪些操作会触发验证？
 
@@ -68,7 +68,7 @@ python -m venv .venv
 $LASTEXITCODE
 ```
 
-退出码 **0** 表示托盘依赖就绪且已连接 ZoneDeck。**2** 表示托盘或图标资源缺失，**3** 表示 ZoneDeck 未响应。自检不会打开窗口或读取用户配置。要启动界面，请运行 `.\.venv\Scripts\pythonw.exe linked_guard.py`。
+自检退出码与便携版相同。要启动界面，请运行 `.\.venv\Scripts\pythonw.exe linked_guard.py`。
 
 ## 构建与测试
 

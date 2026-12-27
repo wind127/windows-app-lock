@@ -101,6 +101,15 @@ class RealWindow(unittest.TestCase):
         try:
             pump()
             self.assertTrue(u.IsWindowVisible(handle))
+            desk.show()
+            pump(.15)
+            self.assertTrue(desk.remove_button.instate(['disabled']))
+            self.assertTrue(desk.unlock_button.instate(['disabled']))
+            desk.apps_list.selection_set(app)
+            pump(.15)
+            self.assertTrue(desk.remove_button.instate(['!disabled']))
+            self.assertTrue(desk.unlock_button.instate(['disabled']))
+            desk.hide_main()
             # ZoneDeck owns the initial hide. It should never trigger a PIN.
             u.ShowWindow(handle,0)
             watcher.post(True)
@@ -108,6 +117,10 @@ class RealWindow(unittest.TestCase):
             self.assertIn(app,desk.guard.armed)
             self.assertIsNone(desk.prompt)
             self.assertEqual([],desk.guard.pending)
+            desk.show()
+            pump(.15)
+            self.assertTrue(desk.unlock_button.instate(['!disabled']))
+            desk.hide_main()
             u.ShowWindow(handle,5)
             pump()
             self.assertFalse(u.IsWindowVisible(handle))
@@ -120,6 +133,10 @@ class RealWindow(unittest.TestCase):
             desk.submit()
             pump(.2)
             self.assertFalse(u.IsWindowVisible(handle))
+            self.assertEqual('',desk.pin_entry.get())
+            self.assertIn('不正确',desk.auth_text.get())
+            self.assertTrue(desk.cancel_button.winfo_viewable())
+            self.assertNotEqual(desk.auth_label.cget('foreground'),desk.view.dim)
             desk.dismiss()
             pump(.4)
             self.assertIsNone(desk.prompt)
@@ -149,6 +166,8 @@ class RealWindow(unittest.TestCase):
             desk.show()
             desk.book.select(1)
             pump(.3)
+            self.assertTrue(desk.unlock_button.instate(['disabled']))
+            self.assertTrue(desk.history_button.winfo_viewable())
             self.assertGreater(len(desk.history_list.get_children()),4)
             self.assertTrue(desk.history_list.winfo_viewable())
             self.assertGreater(desk.history_list.winfo_height(),75)
@@ -158,6 +177,44 @@ class RealWindow(unittest.TestCase):
             self.assertNotIn(pwd,str(events))
             self.assertNotIn('private-not-for-log',str(events))
             self.assertIn('time',events[0])
+
+            # Exercise the history viewport, including the final row after a scroll.
+            desk.history_list.show_events((events*40)[:200])
+            desk.history_list.yview_moveto(1)
+            pump(.18)
+            displayed={b.row_id for b in desk.history_list.badges if b.winfo_viewable()}
+            self.assertIn(desk.history_list.get_children()[-1],displayed)
+            self.assertLess(len(desk.history_list.badges),25)
+
+            from tkinter import ttk
+            from unittest.mock import patch
+            def children(parent,kind):
+                for child in parent.winfo_children():
+                    if isinstance(child,kind):
+                        yield child
+                    yield from children(child,kind)
+            def confirm_dialog():
+                popup=next(w for w in children(root,tk.Toplevel) if w is not win)
+                field=next(children(popup,ttk.Entry))
+                field.insert(0,pwd)
+                button=next(b for b in children(popup,ttk.Button) if b.cget('text')=='确认')
+                button.invoke()
+            root.after(250,confirm_dialog)
+            self.assertTrue(desk.authorize())
+            fixture=dict(name='DemoNotes.exe',title='Example',path=r'X:\Example\DemoNotes.exe')
+            with patch.object(wg,'visible_apps',return_value=[fixture]), \
+                 patch.object(desk,'authorize',return_value=True), \
+                 patch.object(desk,'add_app') as added:
+                desk.add()
+                pump(.16)
+                popup=next(w for w in children(root,tk.Toplevel) if w is not win)
+                table=next(children(popup,ttk.Treeview))
+                choose=next(b for b in children(popup,ttk.Button) if b.cget('text')=='添加应用')
+                self.assertTrue(choose.instate(['disabled']))
+                table.selection_set(table.get_children()[0])
+                pump(.12)
+                choose.invoke()
+                added.assert_called_once_with(fixture['name'],fixture['path'])
         finally:
             desk.shutdown()
 

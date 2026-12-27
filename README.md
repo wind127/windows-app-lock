@@ -2,26 +2,26 @@
 
 # Window Guard for ZoneDeck
 
-Step away from a Windows PC without leaving a PIN dialog on screen. When ZoneDeck hides your workspace, Window Guard quietly locks selected apps and asks for a PIN when one of their windows appears again.
+When you step away from your Windows PC, hide your workspace with ZoneDeck to lock selected apps silently. Window Guard asks for a PIN only when a protected window reappears.
 
 | 1 · Hide the workspace | 2 · Reopen an app | 3 · Check the outcome |
 | --- | --- | --- |
 | [![DemoNotes running and silently locked](docs/demo/silent-lock.png)](docs/demo/silent-lock.png) | [![PIN prompt for DemoNotes](docs/demo/pin-prompt.png)](docs/demo/pin-prompt.png) | [![Local log showing a failed attempt, cancellation and successful retry](docs/demo/activity.png)](docs/demo/activity.png) |
 
-Real UI on an isolated Windows desktop with a test app and simulated ZoneDeck events. Click to enlarge. The interface is in Simplified Chinese.
+Real screenshots of the v1.1.0 light theme (Simplified Chinese), captured on an isolated Windows desktop with test data and simulated ZoneDeck events. Click to enlarge.
 
 ## Quick start
 
 ```text
-Use https://github.com/wind127/window-guard-zonedeck to download the Windows ZIP and checksum, verify and extract the package in a private folder, then report the read-only check exit code without changing my windows or requesting a PIN.
+Follow the Quick start at https://github.com/wind127/window-guard-zonedeck to download the v1.1.0 Windows ZIP and checksum, verify and extract it in a private folder, and report the read-only check exit code without changing my windows or requesting a PIN.
 ```
 
 Use **Windows 10 or 11 x64**. Run [ZoneDeck 4.0.0](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0) separately and configure a workspace you can hide. Exit upstream Window Guard before starting this edition. Use a private, writable folder outside synced storage. On first launch, an existing Window Guard profile supplies a copy of your app list and PIN verifier. Otherwise the list is empty and you set your own PIN.
 
-Download the [portable Windows x64 ZIP](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.0.0/WindowGuardZD-1.0.0-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.0.0/SHA256SUMS.txt) into the same empty folder. Python is included. This build is unsigned. Windows may display an unknown publisher warning. Open PowerShell there to verify, unpack and test.
+Download the [v1.1.0 portable Windows x64 ZIP](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.1.0/WindowGuardZD-1.1.0-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.1.0/SHA256SUMS.txt) into the same empty folder. Python is included. This build is unsigned. Windows may display an unknown publisher warning. Open PowerShell there to verify, unpack and test.
 
 ```powershell
-$zip = "WindowGuardZD-1.0.0-windows-x64.zip"
+$zip = "WindowGuardZD-1.1.0-windows-x64.zip"
 $expected = (Get-Content .\SHA256SUMS.txt -First 1).Split(" ")[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw "SHA-256 mismatch" }
 if (Test-Path .\WindowGuardZD) { throw "Choose an empty directory" }
@@ -34,10 +34,10 @@ $exe = (Resolve-Path .\WindowGuardZD\WindowGuardZD.exe).Path
 
 ### Try it with a non-sensitive window
 
-1. Look for **ZoneDeck 已连接** (connected). Choose **设置或更改 PIN** to set a 4–12 digit PIN if needed. Open a test app, then choose **添加应用** and select its running window.
+1. Check for **ZoneDeck 已连接** (connected). If needed, select **设置 PIN** to set a 4–12 digit PIN. Once set, the button reads **更改 PIN** (change PIN). Open a test app, then go to **保护应用** (protected apps) → **添加应用** (add app) and select its window.
 2. Hide the workspace using the configured ZoneDeck shortcut or double-click the middle mouse button if enabled. All apps on the protection list lock silently. You can also use **立即静默上锁** to lock directly.
-3. Bring the test window back. Cancel the PIN prompt and confirm it stays hidden. Reopen it and enter the correct PIN. Only that app unlocks. Three consecutive mistakes pause retries for 15 seconds.
-4. Open **触发记录** (activity) in the tray to check the time, executable, event and result. Closing the dashboard leaves the app in the tray. Choose **退出** to quit.
+3. Bring the test window back. Cancel the PIN prompt and confirm the window stays hidden. Reopen it and enter the correct PIN to unlock just that app. An incorrect PIN shows an error in the prompt. Three consecutive mistakes pause retries for 15 seconds.
+4. Open **触发记录** (activity) from the dashboard or tray to check the time, executable, event and result. **收起到托盘** hides the dashboard and keeps protection running. Choose **退出** to quit.
 
 ## What counts as a trigger?
 
@@ -68,7 +68,7 @@ python -m venv .venv
 $LASTEXITCODE
 ```
 
-Exit **0** confirms the tray dependencies and ZoneDeck connection. **2** indicates missing tray or icon resources. **3** means ZoneDeck did not respond. The check opens no windows and reads no user profile. To start the UI, run `.\.venv\Scripts\pythonw.exe linked_guard.py`.
+The exit codes match the portable check above. To start the UI, run `.\.venv\Scripts\pythonw.exe linked_guard.py`.
 
 ## Build and test
 

@@ -11,9 +11,8 @@ import sys
 import threading
 from time import monotonic
 from math import ceil
-from datetime import datetime
 import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
+from tkinter import ttk, messagebox
 
 import window_guard as wg
 from desktop_windows import DesktopWindows
@@ -21,12 +20,10 @@ from guard_history import History
 from protection import Protection
 from zone_status import ZoneWatcher, read_status
 
+from guard_ui import Theme, StatusTable, ACCENT, BG, PAPER, DIM, INK, GREEN, RED, AMBER, SOFT
+
 TITLE='Window Guard · ZoneDeck 联动版'
-VERSION='1.0.0'
-TEAL='#08685B'
-INK='#132D38'
-DIM='#48616D'
-BG='#F1F5F6'
+VERSION='1.1.0'
 DENY={'explorer.exe','windowguard.exe','windowguardzd.exe','zonedeck.exe','config.exe',
       'taskmgr.exe','winlogon.exe','dwm.exe','csrss.exe','shellexperiencehost.exe','applicationframehost.exe',
       'powershell.exe','pwsh.exe','cmd.exe','conhost.exe','sihost.exe','systemsettings.exe','securityhealthsystray.exe'}
@@ -163,107 +160,114 @@ class LinkedGuard:
         root.title(TITLE)
         wg.apply_window_icon(root)
         root.configure(bg=BG)
-        center(root,790,564)
-        root.minsize(700,495)
-        font='Microsoft YaHei UI'
-        style=ttk.Style(root)
-        style.theme_use('clam')
-        style.configure('.',font=(font,10),background=BG,foreground=INK)
-        style.configure('TButton',padding=(12,7),background='white',bordercolor='#CFDCDE',borderwidth=1,
-                        lightcolor='white',darkcolor='white',focuscolor=BG)
-        style.map('TButton',background=[('active','#E0ECEA')])
-        style.configure('Go.TButton',foreground='white',background=TEAL,bordercolor=TEAL,
-                        lightcolor=TEAL,darkcolor=TEAL,focuscolor=TEAL)
-        style.map('Go.TButton',background=[('active','#05463E')])
-        style.configure('Treeview',font=(font,10),rowheight=int(32*root.winfo_fpixels('1i')/96),
-                        background='white',fieldbackground='white',borderwidth=0)
-        style.map('Treeview',background=[('selected','#CDEAE5')],foreground=[('selected',INK)])
-        style.configure('Treeview.Heading',font=(font,9,'bold'),background='#E5EEEE',borderwidth=0,padding=(6,6))
-        style.configure('TNotebook',borderwidth=0)
-        style.configure('TNotebook.Tab',padding=(16,8),borderwidth=0,background=BG)
-        style.map('TNotebook.Tab',background=[('selected','white')],foreground=[('selected',TEAL)])
-        outer=ttk.Frame(root,padding=(23,18,23,14))
-        outer.pack(fill='both',expand=True)
-        head=ttk.Frame(outer)
-        head.pack(fill='x')
-        ttk.Label(head,text='Window Guard',font=('Segoe UI',19,'bold')).pack(side='left')
-        ttk.Button(head,text='立即静默上锁',style='Go.TButton',command=self.manual_lock).pack(side='right')
+        self.view=v=Theme(root)
+        p=v.px
+        center(root,760,506)
+        root.minsize(min(p(638),root.winfo_screenwidth()-32),min(p(444),root.winfo_screenheight()-80))
+
+        main=ttk.Frame(root,padding=(p(24),p(21),p(24),p(14)))
+        main.pack(fill='both',expand=True)
+        header=ttk.Frame(main)
+        header.pack(fill='x',pady=(0,p(15)))
+        v.label(header,image=v.icon('shield',PAPER,48,ACCENT)).pack(side='left',padx=(0,p(13)))
+        self.lock_button=v.button(header,'立即静默上锁',self.manual_lock,'Main','lock')
+        self.lock_button.pack(side='right')
+        title=ttk.Frame(header)
+        title.pack(side='left',fill='y')
+        v.label(title,'Window Guard',22,INK,True).pack(anchor='w')
+        meta=ttk.Frame(title)
+        meta.pack(anchor='w',pady=(p(3),0))
+        self.connection=v.label(meta,size=12,bold=True,compound='left')
+        self.connection.pack(side='left')
         self.state=tk.StringVar()
-        ttk.Label(outer,textvariable=self.state,foreground=TEAL,font=(font,10,'bold')).pack(anchor='w',pady=(5,11))
-        self.book=ttk.Notebook(outer)
+        v.label(meta,size=12,color=DIM,textvariable=self.state).pack(side='left',padx=p(11))
+
+        self.book=ttk.Notebook(main)
         self.book.pack(fill='both',expand=True)
-        rules=ttk.Frame(self.book,padding=(12,12))
-        events=ttk.Frame(self.book,padding=(12,12))
-        self.book.add(rules,text='保护应用')
-        self.book.add(events,text='触发记录')
-        ttk.Label(rules,text='使用 ZoneDeck 隐藏后自动上锁。应用窗口重新显示时，需要分别输入 PIN。',foreground=DIM).pack(anchor='w',pady=(0,9))
-        self.apps_list=self.table(rules,[('应用',225),('进程',135),('保护状态',230)])
-        self.apps_list.bind('<Double-1>',lambda e:self.unlock_selected())
-        row=ttk.Frame(rules)
-        row.pack(fill='x',pady=(12,1))
-        for label,fn in [('添加应用',self.add),('移除',self.remove),('设置或更改 PIN',self.set_pin)]:
-            ttk.Button(row,text=label,command=fn).pack(side='left',padx=(0,6))
-        ttk.Button(row,text='解锁所选应用',command=self.unlock_selected).pack(side='right')
-        top=ttk.Frame(events)
-        top.pack(fill='x',pady=(0,9))
-        ttk.Label(top,text='近 30 天 · 最近 200 条，最新在前',foreground=DIM).pack(side='left')
-        ttk.Button(top,text='打开日志目录',command=self.open_history).pack(side='right')
-        self.history_list=self.table(events,[('本地时间',185),('应用',155),('事件',125),('结果',130)])
+        rules=ttk.Frame(self.book,style='Panel.TFrame',padding=(p(16),p(12)))
+        events=ttk.Frame(self.book,style='Panel.TFrame',padding=(p(16),p(12)))
+        self.book.add(rules,text=' 保护应用',image=v.icon('window',DIM,17),compound='left')
+        self.book.add(events,text=' 触发记录',image=v.icon('clock',DIM,17),compound='left')
+
+        rules_top=ttk.Frame(rules,style='Paper.TFrame')
+        rules_top.pack(fill='x',pady=(0,p(11)))
+        self.add_button=v.button(rules_top,'添加应用',self.add,'Accent','plus')
+        self.add_button.pack(side='right')
+        self.instructions=v.label(rules_top,'隐藏工作区时自动上锁，重新打开应用时验证 PIN。',13,DIM,bg=PAPER)
+        self.instructions.pack(side='left')
+        actions=ttk.Frame(rules,style='Paper.TFrame')
+        actions.pack(side='bottom',fill='x',pady=(p(10),0))
+        self.apps_list=StatusTable(rules,v,activate=self.unlock_selected)
+        self.apps_list.bind('<<TreeviewSelect>>',self.refresh_buttons,add='+')
+        self.pin_button=v.button(actions,'设置 PIN',self.set_pin,'Normal','key')
+        self.pin_button.pack(side='left')
+        self.unlock_button=v.button(actions,'解锁所选应用',self.unlock_selected,'Normal','unlock')
+        self.unlock_button.pack(side='right')
+        self.remove_button=v.button(actions,'移除',self.remove,'Remove','remove')
+        self.remove_button.pack(side='right',padx=(0,p(9)))
+
+        events_top=ttk.Frame(events,style='Paper.TFrame')
+        events_top.pack(fill='x',pady=(0,p(11)))
+        v.label(events_top,'近 30 天内的最新 200 条记录',13,DIM,bg=PAPER).pack(side='left')
+        self.history_button=v.button(events_top,'打开日志目录',self.open_history,'Normal','folder')
+        self.history_button.pack(side='right')
+        self.history_list=StatusTable(events,v,history=True)
         self.book.bind('<<NotebookTabChanged>>',lambda e:self.refresh())
+
+        bottom=ttk.Frame(main)
+        bottom.pack(fill='x',pady=(p(12),0))
+        v.button(bottom,'退出',self.exit_checked,'Quiet').pack(side='right')
+        v.button(bottom,'收起到托盘',self.hide_main,'Quiet','tray').pack(side='right',padx=(0,p(6)))
         self.status=tk.StringVar()
-        ttk.Label(outer,textvariable=self.status,foreground=DIM,wraplength=680).pack(anchor='w',pady=(13,2))
-        lower=ttk.Frame(outer)
-        lower.pack(fill='x',pady=(6,0))
-        ttk.Label(lower,text='窗口保护只用于防窥。文件和账户仍由 Windows 管理。',foreground=DIM,font=(font,9)).pack(side='left')
-        ttk.Button(lower,text='退出',command=self.exit_checked).pack(side='right')
-        ttk.Button(lower,text='收起到托盘',command=self.hide_main).pack(side='right',padx=7)
+        self.status_label=v.label(bottom,size=12,color=DIM,textvariable=self.status,justify='left',
+                                  image=v.icon('info',DIM,16),compound='left',wraplength=p(387))
+        self.status_label.pack(side='left',fill='x',expand=True)
+        def fit_status(event):
+            wrap=max(p(120),event.width-p(26))
+            if int(self.status_label.cget('wraplength'))!=wrap:
+                self.status_label.configure(wraplength=wrap)
+        self.status_label.bind('<Configure>',fit_status)
 
     @staticmethod
-    def table(parent,cols):
-        frame=ttk.Frame(parent)
-        frame.pack(fill='both',expand=True)
-        t=ttk.Treeview(frame,show='headings',height=5,selectmode='browse',columns=[a for a,_ in cols])
-        for label,size in cols:
-            t.heading(label,text=label,anchor='w')
-            t.column(label,width=size,minwidth=78,anchor='w')
-        sc=ttk.Scrollbar(frame,orient='vertical',command=t.yview)
-        t.configure(yscrollcommand=sc.set)
-        sc.pack(side='right',fill='y')
-        t.pack(fill='both',expand=True)
-        return t
+    def _enable(button,enabled):
+        button.state(['!disabled'] if enabled else ['disabled'])
+        button.configure(cursor='hand2' if enabled else 'arrow')
+
+    def refresh_buttons(self,event=None):
+        selected=self.apps_list.selection()
+        name=selected[0] if selected else None
+        self._enable(self.remove_button,name in self.guard.apps)
+        self._enable(self.unlock_button,name in self.guard.armed)
+        self._enable(self.lock_button,bool(self.guard.apps and self.guard.pin))
+        self.pin_button.configure(text='更改 PIN' if self.guard.pin else '设置 PIN')
 
     def refresh(self):
         if self.closing:
             return
         self._paint=False
-        state='ZoneDeck 已连接' if self.last_zone else '等待 ZoneDeck 连接'
-        self.state.set(f'{state}     ·     已锁定 {len(self.guard.armed)} / {len(self.guard.apps)}')
-        for item in self.apps_list.get_children():
-            if item not in self.guard.apps:
-                self.apps_list.delete(item)
-        for app in self.guard.apps:
-            state=('需设置 PIN' if not self.guard.pin else '正在验证' if app in self.guard.pending else
-                   '已上锁' if app in self.guard.armed else '下次隐藏时上锁')
-            row=(app,'运行中' if app in self.windows.running else '未运行',state)
-            if self.apps_list.exists(app):
-                self.apps_list.item(app,values=row)
-            else:
-                self.apps_list.insert('','end',iid=app,values=row)
+        online=self.last_zone is not None
+        color=GREEN if online else AMBER
+        self.connection.configure(text=' ZoneDeck 已连接' if online else ' 等待 ZoneDeck 连接',
+                                  image=self.view.icon('dot',color,12),fg=color)
+        self.state.set(f'已上锁 {len(self.guard.armed)} / {len(self.guard.apps)}')
+        self.apps_list.show_apps(self.guard,self.windows.running)
+        self.refresh_buttons()
         if self._dirty_history and self.book.index('current')==1:
             self._dirty_history=False
-            self.history_list.delete(*self.history_list.get_children())
-            for r in self.history.recent():
-                stamp=datetime.fromisoformat(r['time']).strftime('%Y-%m-%d %H:%M:%S')
-                self.history_list.insert('','end',values=(stamp,r['app'],r['event'],r['result']))
+            self.history_list.show_events(self.history.recent())
         if not self.guard.pin:
-            msg='还未设置 PIN，当前不会隐藏任何应用。请先设置 PIN。'
-        elif self.last_zone is None:
-            msg='ZoneDeck 尚未连接。已上锁的应用继续受保护，也可以点击「立即静默上锁」。'
+            msg='请先设置 PIN，再使用静默上锁。'
+        elif not online:
+            msg='未连接 ZoneDeck。已上锁的应用仍受保护。'
         elif not self.guard.apps:
-            msg='请先添加需要保护的应用。'
+            msg='打开要保护的程序，然后选择「添加应用」。'
+        elif self.book.index('current')==1:
+            msg='记录仅保存在本机，不含 PIN 或窗口标题。'
         else:
-            msg='可以用 ZoneDeck 隐藏热键或双击鼠标中键。若应用没有自动弹出验证框，可在这里手动解锁。'
-        self.status.set(self.warning or msg)
+            msg='按 ZoneDeck 隐藏热键或双击鼠标中键即可上锁。'
+        self.status.set(' '+(self.warning or msg))
+        tone=RED if self.warning else DIM
+        self.status_label.configure(fg=tone,image=self.view.icon('info',tone,16))
 
     def setup_tray(self):
         if not wg.pystray:
@@ -381,29 +385,45 @@ class LinkedGuard:
             w.resizable(False,False)
             w.attributes('-topmost',True)
             w.protocol('WM_DELETE_WINDOW',self.dismiss)
-            frame=ttk.Frame(w,padding=(24,20))
+            v=self.view
+            p=v.px
+            w.configure(bg=PAPER)
+            frame=ttk.Frame(w,style='Paper.TFrame',padding=(p(26),p(24),p(26),p(22)))
             frame.pack(fill='both',expand=True)
-            ttk.Label(frame,text='验证后打开应用',font=('Microsoft YaHei UI',15,'bold')).pack(anchor='w')
-            ttk.Label(frame,text=target,foreground=TEAL,font=('Segoe UI',11,'bold')).pack(anchor='w',pady=(0,10))
-            self.pin_entry=ttk.Entry(frame,show='●',font=('Segoe UI',13),justify='center')
-            self.pin_entry.pack(fill='x',ipady=4)
-            self.auth_text=tk.StringVar(value='请输入 Window Guard 的 PIN')
-            ttk.Label(frame,textvariable=self.auth_text,foreground=DIM).pack(anchor='w',pady=(6,12))
-            actions=ttk.Frame(frame)
+            title=ttk.Frame(frame,style='Paper.TFrame')
+            title.pack(fill='x',pady=(0,p(19)))
+            v.label(title,image=v.icon('lock',ACCENT,46,SOFT),bg=PAPER).pack(side='left',padx=(0,p(13)))
+            caption=ttk.Frame(title,style='Paper.TFrame')
+            caption.pack(side='left',fill='x',expand=True)
+            v.label(caption,'解锁应用',19,INK,True,bg=PAPER).pack(anchor='w')
+            v.label(caption,target,14,ACCENT,True,bg=PAPER,wraplength=p(278),
+                    justify='left').pack(anchor='w',pady=(p(3),0))
+            v.label(frame,'Window Guard PIN',13,INK,True,bg=PAPER).pack(anchor='w',pady=(0,p(6)))
+            self.pin_entry=ttk.Entry(frame,style='Guard.TEntry',show='●',font=v.font(17),justify='center')
+            self.pin_entry.pack(fill='x')
+            self.auth_text=tk.StringVar(value='验证成功后只解锁此应用。')
+            self.auth_label=v.label(frame,textvariable=self.auth_text,size=13,color=DIM,bg=PAPER,
+                                    wraplength=p(342),justify='left')
+            self.auth_label.pack(fill='x',pady=(p(7),p(20)))
+            actions=ttk.Frame(frame,style='Paper.TFrame')
             actions.pack(fill='x')
-            self.confirm=ttk.Button(actions,text='解锁',style='Go.TButton',command=self.submit)
-            self.confirm.pack(side='right')
-            ttk.Button(actions,text='取消',command=self.dismiss).pack(side='right',padx=(0,8))
+            self.cancel_button=v.button(actions,'取消',self.dismiss)
+            self.cancel_button.pack(side='left',expand=True,fill='x',padx=(0,p(6)))
+            self.confirm=v.button(actions,'解锁',self.submit,'Primary')
+            self.confirm.pack(side='right',expand=True,fill='x',padx=(p(6),0))
             w.bind('<Return>',lambda e:self.submit())
             w.bind('<Escape>',lambda e:self.dismiss())
-            center(w,405,255)
+            w.update_idletasks()
+            center(w,404,max(250,ceil(frame.winfo_reqheight()/v.scale)))
             self.pin_entry.focus_set()
         if self.prompt is not None:
             seconds=ceil(self.guard.until-monotonic())
             if seconds>0:
+                self.auth_label.configure(fg=AMBER)
                 self.auth_text.set(f'尝试次数过多，请在 {seconds} 秒后重试。')
                 self.confirm.state(['disabled'])
             elif self.confirm.instate(['disabled']):
+                self.auth_label.configure(fg=DIM)
                 self.confirm.state(['!disabled'])
                 self.auth_text.set('可以重新输入 PIN。')
 
@@ -414,7 +434,9 @@ class LinkedGuard:
         self.pin_entry.delete(0,'end')
         result=self.guard.verify(self.current,code)
         if result!='成功':
+            self.auth_label.configure(fg=RED)
             self.auth_text.set('PIN 不正确，应用仍处于锁定状态。')
+            self.pin_entry.focus_set()
         self.update_prompt()
 
     def dismiss(self):
@@ -438,7 +460,7 @@ class LinkedGuard:
             return False
         self._busy=True
         try:
-            secret=simpledialog.askstring(TITLE,'请输入当前 Window Guard PIN',parent=self.root,show='●')
+            secret=self.ask_pin('验证身份','请输入当前 Window Guard PIN。')
             if secret is None:
                 self.record('系统','身份验证','已取消')
                 return False
@@ -463,13 +485,13 @@ class LinkedGuard:
     def set_pin(self):
         if not self.authorize():
             return
-        first=simpledialog.askstring(TITLE,'设置 4 至 12 位数字 PIN',parent=self.root,show='●')
+        first=self.ask_pin('设置新 PIN','请输入 4 至 12 位数字。')
         if first is None:
             return
         if not first.isascii() or not first.isdigit() or not 4<=len(first)<=12:
             messagebox.showwarning(TITLE,'PIN 必须为 4 至 12 位数字。',parent=self.root)
             return
-        confirm=simpledialog.askstring(TITLE,'再次输入新 PIN',parent=self.root,show='●')
+        confirm=self.ask_pin('确认新 PIN','请再输入一次刚才设置的 PIN。')
         if confirm!=first:
             messagebox.showwarning(TITLE,'两次输入不一致，未保存。',parent=self.root)
             return
@@ -480,10 +502,109 @@ class LinkedGuard:
             if self.last_zone and self.last_zone['hidden']:
                 self.manual_lock()
 
+    def ask_pin(self,title,description):
+        """Keep management prompts modal, like the standard Tk password dialog."""
+        v=self.view
+        p=v.px
+        w=wg.new_window(self.root)
+        w.withdraw()
+        w.transient(self.root)
+        w.title('Window Guard')
+        w.resizable(False,False)
+        w.configure(bg=PAPER)
+        body=ttk.Frame(w,style='Paper.TFrame',padding=(p(24),p(21)))
+        body.pack(fill='both',expand=True)
+        v.label(body,title,18,INK,True,bg=PAPER).pack(anchor='w')
+        v.label(body,description,13,DIM,bg=PAPER).pack(anchor='w',pady=(p(6),p(14)))
+        field=ttk.Entry(body,style='Guard.TEntry',show='●',font=v.font(17),justify='center')
+        field.pack(fill='x')
+        row=ttk.Frame(body,style='Paper.TFrame')
+        row.pack(fill='x',pady=(p(20),0))
+        result=None
+        def accept():
+            nonlocal result
+            result=field.get()
+            field.delete(0,'end')
+            w.destroy()
+        v.button(row,'取消',w.destroy).pack(side='left',expand=True,fill='x',padx=(0,p(6)))
+        v.button(row,'确认',accept,'Primary').pack(side='right',expand=True,fill='x',padx=(p(6),0))
+        w.bind('<Escape>',lambda e:w.destroy())
+        w.bind('<Return>',lambda e:accept())
+        w.update_idletasks()
+        center(w,386,ceil(body.winfo_reqheight()/v.scale))
+        w.deiconify()
+        w.wait_visibility()
+        w.grab_set()
+        field.focus_set()
+        self.root.wait_window(w)
+        return result
+
     def add(self):
         if not self.authorize():
             return
-        wg.WindowGuard.add_running(self)
+        v=self.view
+        p=v.px
+        w=wg.new_window(self.root)
+        w.title('添加应用 · Window Guard')
+        w.transient(self.root)
+        w.configure(bg=BG)
+        center(w,730,469)
+        w.minsize(p(520),p(350))
+        body=ttk.Frame(w,padding=p(20))
+        body.pack(fill='both',expand=True)
+        v.label(body,'选择正在运行的应用',18,INK,True).pack(anchor='w')
+        v.label(body,'会保护这个程序的所有窗口。请选择应用本身，避免误选启动器。',13,DIM).pack(
+            anchor='w',pady=(p(5),p(13)))
+        footer=ttk.Frame(body)
+        footer.pack(side='bottom',fill='x',pady=(p(13),0))
+        panel=ttk.Frame(body,style='Panel.TFrame',padding=p(10))
+        panel.pack(fill='both',expand=True)
+        table=ttk.Treeview(panel,columns=('name','title'),show='headings',height=4,
+                           style='Log.Treeview',selectmode='browse')
+        for col,label,width in [('name','程序名称',210),('title','窗口标题',385)]:
+            table.heading(col,text=label,anchor='w')
+            table.column(col,width=p(width),minwidth=p(100),anchor='w')
+        scroll=ttk.Scrollbar(panel,orient='vertical',command=table.yview)
+        table.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right',fill='y')
+        table.pack(fill='both',expand=True)
+        path_label=v.label(body,'',12,DIM,wraplength=p(465),justify='left')
+        path_label.pack(side='bottom',anchor='w',pady=(p(9),0))
+        rows={}
+        def choose(event=None):
+            if event and event.type==tk.EventType.ButtonPress and not table.identify_row(event.y):
+                return
+            selection=table.selection()
+            if selection and selection[0] in rows:
+                row=rows[selection[0]]
+                w.destroy()
+                self.add_app(row['name'],row['path'])
+        def selected(event=None):
+            selection=table.selection()
+            row=rows.get(selection[0]) if selection else None
+            self._enable(accept,bool(row))
+            path_label.configure(text=row['path'] if row else
+                ('选中应用可查看程序路径。' if rows else '没有可添加的窗口。打开应用后点「刷新」。'))
+        def fill():
+            table.delete(*table.get_children())
+            rows.clear()
+            skip=DENY|{name.casefold() for name in self.guard.apps}|{Path(sys.executable).name.casefold()}
+            for row in wg.visible_apps():
+                if not row['path'] or row['name'].casefold() in skip:
+                    continue
+                key=table.insert('','end',values=('   '+row['name'],'   '+row['title']))
+                rows[key]=row
+            selected()
+        v.button(footer,'刷新',fill).pack(side='left')
+        accept=v.button(footer,'添加应用',choose,'Main','plus')
+        accept.pack(side='right')
+        v.button(footer,'取消',w.destroy).pack(side='right',padx=(0,p(9)))
+        table.bind('<<TreeviewSelect>>',selected)
+        table.bind('<Double-1>',choose)
+        table.bind('<Return>',choose)
+        w.bind('<Escape>',lambda e:w.destroy())
+        fill()
+        table.focus_set()
 
     def add_app(self,name,path):
         key=name.casefold()
