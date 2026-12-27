@@ -1,149 +1,94 @@
-# Offline orchestration tests for Windows PowerShell 5.1 and PowerShell 7.
+# Offline tests for Windows PowerShell 5.1 and PowerShell 7. Never start an EXE.
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\deploy.ps1"
 
 function Assert-Deployment {
     param(
-        [string]$Name, [int[]]$Checks, [string]$Events,
-        [switch]$Running, [switch]$Installed, [switch]$Race,
-        [string]$ExplicitPath = '', [string]$FailAt = ''
+        [string]$Case, [string]$ExpectedAction, [int]$ExpectedCode = 0,
+        [string]$Running = '', [switch]$OtherSession,
+        [switch]$Check, [int]$ExitCode = 0, [switch]$Timeout
     )
-
-    # Function-local doubles disappear after this case, including Start-Sleep.
-    $fixture = @{
-        Guard = Join-Path $PSScriptRoot 'Test Guard\WindowGuardZD.exe'
-        Local = Join-Path $PSScriptRoot 'Portable\ZoneDeck.exe'
-        Requested = $ExplicitPath
-        Present = $Installed
-        Running = $Running
-        Race = $Race
-        Failure = $FailAt
-        Results = [Collections.Generic.Queue[int]]::new($Checks)
-        Calls = [Collections.Generic.List[string]]::new()
+    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $fixture = @{ launches=0; disposed=0; detected=0; action='skip' }
+    function Get-Process([string[]]$Name) {
+        $fixture.detected++
+        if ($Name -contains $Running) {
+            [pscustomobject]@{ SessionId = $session + [int]$OtherSession.IsPresent }
+        }
     }
-    function Record-Call([string]$Action) {
-        $fixture.Calls.Add($Action)
-        if ($Action -eq $fixture.Failure) { throw "Mock failure at $Action" }
+    function Start-PortableProcess([string]$Path, [string]$Arguments = '') {
+        if ($Path -ne $expectedExe) { throw "$Case selected an unexpected file" }
+        $fixture.launches++
+        if ($Arguments -eq '--check') { $fixture.action='check' }
+        elseif (!$Arguments) { $fixture.action='start' }
+        else { throw "$Case passed unexpected arguments" }
+        $fake = [pscustomobject]@{ ExitCode=$ExitCode }
+        $fake | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value {
+            param($milliseconds)
+            if ($milliseconds -le 0) { throw 'Missing wait bound' }
+            return !$Timeout -and ($Check -or $ExitCode -ne 0)
+        }
+        $fake | Add-Member -MemberType ScriptMethod -Name Dispose -Value { $fixture.disposed++ }
+        return $fake
     }
-    function Get-GuardExecutable($Root) {
-        Record-Call 'guard'
-        return $fixture.Guard
-    }
-    function Invoke-GuardCheck($Guard) {
-        if ($Guard -ne $fixture.Guard) { throw 'Checked the wrong executable' }
-        Record-Call 'check'
-        return $fixture.Results.Dequeue()
-    }
-    function Test-ZoneDeckRunning {
-        Record-Call 'detect'
-        return [bool]$fixture.Running
-    }
-    function Find-ZoneDeck($Root, $Guard, $ZoneDeckPath) {
-        if ($ZoneDeckPath -ne $fixture.Requested) { throw 'Lost the requested path' }
-        Record-Call 'find'
-        if ($ZoneDeckPath) { return $ZoneDeckPath }
-        if ($fixture.Present) { return $fixture.Local }
-    }
-    function Install-ZoneDeck($Guard) {
-        Record-Call 'install'
-        if ($fixture.Race) { $fixture.Running = $true }
-        return $fixture.Local
-    }
-    function Start-ZoneDeck($Path) {
-        $expected = if ($fixture.Requested) { $fixture.Requested } else { $fixture.Local }
-        if ($Path -ne $expected) { throw 'Started the wrong executable' }
-        Record-Call 'start'
-    }
-    function Start-Sleep {}
 
     try {
-        $result = Invoke-Deployment -Root $PSScriptRoot -ZoneDeckPath $ExplicitPath 6>$null
-        if ($FailAt) { throw "Expected a failure at $FailAt" }
-        if ($result -isnot [int] -or $result -ne $Checks[-1]) {
-            throw "$Name returned '$result', expected $($Checks[-1])"
-        }
+        $code = Invoke-Deployment -Root $folder -Check:$Check 6>$null
+        if ($Timeout) { throw 'Expected a timeout' }
     } catch {
-        if (!$FailAt -or $_.Exception.Message -ne "Mock failure at $FailAt") { throw }
+        if (!$Timeout -or $_.Exception.Message -ne 'Window Guard self-check timed out.') { throw }
+        $code = $ExpectedCode
     }
-    $actual = $fixture.Calls -join ' '
-    if ($fixture.Results.Count -or $actual -ne $Events) {
-        throw "$Name called '$actual', expected '$Events'"
+    $calls = [int]($ExpectedAction -ne 'skip')
+    if ($code -isnot [int] -or $code -ne $ExpectedCode -or $fixture.action -ne $ExpectedAction -or
+        $fixture.launches -ne $calls -or $fixture.disposed -ne $calls -or ($Check -and $fixture.detected)) {
+        throw "Failed offline case: $Case"
     }
 }
 
-Assert-Deployment 'Already connected' 0 'guard check'
-Assert-Deployment 'Missing resources' 2 'guard check'
-Assert-Deployment 'Unexpected status' 9 'guard check'
-Assert-Deployment 'Running but not ready' (3, 3, 0) 'guard check detect check check' -Running
-Assert-Deployment 'Not installed' (3, 3, 0) 'guard check detect find install detect start check check'
-Assert-Deployment 'Installed' (3, 0) 'guard check detect find detect start check' -Installed
-Assert-Deployment 'Explicit' (3, 0) 'guard check detect find detect start check' -ExplicitPath (Join-Path $PSScriptRoot 'My apps\ZoneDeck.exe')
-Assert-Deployment 'Concurrent launch' (3, 0) 'guard check detect find install detect check' -Race
-Assert-Deployment 'Permanent failure' (3, 2) 'guard check detect check' -Running
-Assert-Deployment 'Timeout' (@(3) * 16) ('guard check detect' + ' check' * 15) -Running
-Assert-Deployment 'Invalid path' 3 'guard check detect find' -ExplicitPath (Join-Path $PSScriptRoot 'missing.exe') -FailAt find
-Assert-Deployment 'Download failure' 3 'guard check detect find install' -FailAt install
-Assert-Deployment 'Launch failure' 3 'guard check detect find detect start' -Installed -FailAt start
-
-function Assert-Rejected([scriptblock]$Action, [string]$Message) {
-    try { & $Action 6>$null }
-    catch {
-        if ($_.Exception.Message -notlike $Message) { throw }
-        return
-    }
-    throw "Expected rejection: $Message"
-}
-
-function Test-PortableInstall {
-    # Exercise the real file handling with a local ZIP. Never execute the fixture.
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $temp = Join-Path $PSScriptRoot ('build\test [portable] ' + [guid]::NewGuid().ToString('N'))
-    $source = Join-Path $temp 'src'
-    $fixtureZip = Join-Path $temp 'fixture.zip'
-    $url = 'https://example.invalid/fixture.zip'
-    function Save-ReleaseFile($Uri, $Path) {
-        if ($Uri -eq $url) { [IO.File]::Copy($fixtureZip, $Path) }
-        else { [IO.File]::WriteAllText($Path, $fixtureManifest) }
-    }
-    $null = [IO.Directory]::CreateDirectory((Join-Path $source 'WindowGuardZD'))
+function Test-LocalLaunch {
+    # Real inert files exercise literal paths, folder precedence and missing resources.
+    $base = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'build'))
+    $folder = Join-Path $base ('test [portable] ' + [guid]::NewGuid().ToString('N'))
+    $null = [IO.Directory]::CreateDirectory($folder)
     try {
-        [IO.File]::WriteAllText((Join-Path $source 'WindowGuardZD\WindowGuardZD.exe'), 'fixture')
-        [IO.Compression.ZipFile]::CreateFromDirectory($source, $fixtureZip)
-        $hash = (Get-FileHash -LiteralPath $fixtureZip -Algorithm SHA256).Hash
-        $fixtureManifest = "$hash  other.zip"
-        Assert-Rejected { Install-Portable $temp WindowGuardZD $url $hash -CheckManifest } 'SHA256SUMS*'
-        Assert-Rejected { Install-Portable $temp WindowGuardZD $url ('0' * 64) } 'SHA-256 mismatch*'
-        $fixtureManifest = "$hash  fixture.zip" + [char]10 + "$hash  fixture.zip"
-        Assert-Rejected { Install-Portable $temp WindowGuardZD $url -CheckManifest } 'SHA256SUMS*'
-        $fixtureManifest = "$hash  other.zip" + [char]10 + "$hash  fixture.zip"
-        Assert-Rejected { Install-Portable $temp WindowGuardZD $url -CheckManifest -PayloadHash $hash } 'Unexpected Window Guard build*'
-        $guard = Install-Portable $temp WindowGuardZD $url -CheckManifest 6>$null
-        if ([IO.File]::ReadAllText($guard) -ne 'fixture') { throw 'Unexpected archive contents' }
-        if ((Invoke-GuardCheck $guard) -ne 2) { throw 'Missing _internal was not detected' }
-        Assert-Rejected { Get-GuardExecutable $temp } 'Unexpected Window Guard build*'
-        $fakeRoot = [IO.Path]::GetDirectoryName($guard)
-        $lib = [IO.Directory]::CreateDirectory((Join-Path $fakeRoot '_internal')).FullName
-        $before = Get-GuardPayloadHash $fakeRoot
-        [IO.File]::WriteAllText((Join-Path $lib 'added.dll'), 'fixture')
-        if ((Get-GuardPayloadHash $fakeRoot) -eq $before) { throw 'Runtime change went unnoticed' }
-        Assert-Rejected { Install-Portable $temp WindowGuardZD $url $hash } 'Incomplete or occupied*'
-        if ((Get-ChildItem -LiteralPath $temp -Filter '.deploy-*' -Force)) { throw 'Staging directory left behind' }
-
-        $bad = Join-Path $temp 'broken'
-        $good = Join-Path $temp 'good'
-        foreach ($folder in $bad, $good) {
-            $null = [IO.Directory]::CreateDirectory($folder)
-            [IO.File]::WriteAllText((Join-Path $folder 'ZoneDeck.exe'), 'fixture')
+        [IO.File]::WriteAllText((Join-Path $folder 'WindowGuardZD.exe'), 'old')
+        [IO.File]::WriteAllText((Join-Path $folder 'standalone_guard.py'), 'source')
+        try {
+            $null = Get-GuardExecutable $folder
+            throw 'Expected missing build'
+        } catch {
+            if ($_.Exception.Message -notlike '*build.ps1*') { throw }
         }
-        function Get-ZoneDeckFolders { $bad; $good }
-        function Test-ZoneDeckFiles($Path) { return $Path -eq (Join-Path $good 'ZoneDeck.exe') }
-        $found = Find-ZoneDeck $temp $guard '' 3>$null
-        if ($found -ne (Join-Path $good 'ZoneDeck.exe')) { throw 'Stale entry blocked a valid copy' }
-        Assert-Rejected { Find-ZoneDeck $temp $guard (Join-Path $bad 'ZoneDeck.exe') } 'Use -ZoneDeckPath*'
+
+        $built = Join-Path $folder 'build\dist\WindowGuard'
+        $null = [IO.Directory]::CreateDirectory((Join-Path $built '_internal'))
+        $expectedExe = Join-Path $built 'WindowGuard.exe'
+        [IO.File]::WriteAllText($expectedExe, 'fixture')
+        Assert-Deployment 'Build directory' start
+        Assert-Deployment 'Read-only build check' check -Check
+
+        $expectedExe = Join-Path $folder 'WindowGuard.exe'
+        [IO.File]::WriteAllText($expectedExe, 'portable')
+        Assert-Deployment 'Missing bundled runtime' skip 2
+        Assert-Deployment 'Missing runtime check' skip 2 -Check
+        $null = [IO.Directory]::CreateDirectory((Join-Path $folder '_internal'))
+        Assert-Deployment 'Portable directory takes precedence' start
+        Assert-Deployment 'Current process' skip -Running WindowGuard
+        Assert-Deployment 'Previous version' skip -Running WindowGuardZD
+        Assert-Deployment 'Different session' start -Running WindowGuard -OtherSession
+        Assert-Deployment 'Different process' start -Running Unrelated
+        Assert-Deployment 'Independent read-only check' check -Running WindowGuard -Check
+        Assert-Deployment 'Self-check failure' check 2 -Check -ExitCode 2
+        Assert-Deployment 'Self-check timeout' check -Check -Timeout
+        Assert-Deployment 'Early failure' start 5 -ExitCode 5
     } finally {
-        [IO.Directory]::Delete($temp, $true)
+        $created = Get-Item -LiteralPath $folder -Force
+        if ($created.Parent.FullName -ne $base -or $created.Name -notmatch '^test \[portable\] [0-9a-f]{32}$' -or
+            ($created.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected fixture path' }
+        Remove-Item -LiteralPath $created.FullName -Recurse -Force
     }
 }
 
-Test-PortableInstall
+Test-LocalLaunch
 Write-Output 'Offline deployment tests passed.'

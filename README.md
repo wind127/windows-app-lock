@@ -1,127 +1,119 @@
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-# Window Guard for ZoneDeck
+# Window Guard
 
-When you step away from your Windows PC, hide your workspace with ZoneDeck to lock selected apps silently. Window Guard asks for a PIN only when a protected window reappears.
+Stepping away from a shared Windows PC? Press **Ctrl + Alt + Q** to hide and lock selected apps, then enter your PIN once to restore all their windows.
 
-| 1 · Hide the workspace | 2 · Reopen an app | 3 · Check the outcome |
+| 1 · Hide two apps | 2 · Enter one PIN | 3 · Check the result |
 | --- | --- | --- |
-| [![DemoNotes running and silently locked](docs/demo/silent-lock.png)](docs/demo/silent-lock.png) | [![PIN prompt for DemoNotes](docs/demo/pin-prompt.png)](docs/demo/pin-prompt.png) | [![Local log showing a failed attempt, cancellation and successful retry](docs/demo/activity.png)](docs/demo/activity.png) |
+| [![DemoNotes and DemoMail are running but both locked](docs/demo/silent-lock.png)](docs/demo/silent-lock.png) | [![A single PIN prompt offers to unlock both apps](docs/demo/pin-prompt.png)](docs/demo/pin-prompt.png) | [![Local activity shows a failed attempt, cancellation and successful retry](docs/demo/activity.png)](docs/demo/activity.png) |
 
-Real screenshots of the v1.2.0 light theme (Simplified Chinese), captured on an isolated Windows desktop with test data and simulated ZoneDeck events. Click to enlarge.
+Click to enlarge. These v2.0.0 screenshots show the actual Simplified Chinese interface on an isolated Windows desktop with two test windows and simulated tray events.
 
 ## Quick start
 
 ```text
-Follow the Quick start at https://github.com/wind127/window-guard-zonedeck to verify and extract the v1.3.0 OneClick ZIP in an empty private folder, run setup to detect ZoneDeck, download and verify the portable edition if missing, start it if needed, and report the connection check exit code and program path without asking for my PIN.
+Follow https://github.com/wind127/windows-app-lock#quick-start to download the v2.0.0 OneClick ZIP and SHA256SUMS.txt into a new private folder, verify the ZIP, extract it, run .\Deploy.cmd --check and report the executable path and exit code without changing my open windows or asking for my PIN.
 ```
 
-Setup uses Windows PowerShell 5.1, included with **Windows 10 or 11 x64**. You can start without Window Guard, ZoneDeck or Python installed. Setup requires neither administrator privileges nor a PIN.
+**Windows 10 or 11 x64** · Uses the built-in Windows PowerShell 5.1. No separate Python installation or ZoneDeck needed. If you used the linked edition, [migrate your profile](#upgrade-from-the-linked-edition) before opening the new app.
 
-These links become available when [v1.3.0](https://github.com/wind127/window-guard-zonedeck/releases/tag/v1.3.0) is published. Choose one ZIP.
+1. Download the [one-click ZIP](https://github.com/wind127/windows-app-lock/releases/download/v2.0.0/WindowGuard-v2.0.0-OneClick.zip), check its SHA-256 against [SHA256SUMS.txt](https://github.com/wind127/windows-app-lock/releases/download/v2.0.0/SHA256SUMS.txt) and extract it into a new private, writable folder outside synced storage.
+2. Double-click **`Deploy.cmd`**. It downloads the portable ZIP, verifies its SHA-256 against `portable.txt`, extracts it to `WindowGuard\` and starts the app after a successful self-check. Look for the dashboard or the shield in your system tray.
+3. Choose **设置 PIN** (set PIN) if needed and enter 4–12 digits. In **保护应用** (protected apps), choose **添加应用** (add app) to select a window from each of two running apps.
 
-- [OneClick ZIP (recommended)](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.3.0/WindowGuardZD-1.3.0-OneClick.zip) downloads and verifies the full package as needed.
-- [Full portable ZIP for Windows x64](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.3.0/WindowGuardZD-1.3.0-windows-x64.zip) includes the app and setup scripts. Setup still needs Internet access if ZoneDeck is missing.
+**Offline setup** · Download the [complete portable ZIP](https://github.com/wind127/windows-app-lock/releases/download/v2.0.0/WindowGuard-v2.0.0-windows-x64.zip) and check its SHA-256. Extract it and run `WindowGuard\WindowGuard.exe`, keeping `_internal` intact. Alternatively, put the unopened ZIP next to the one-click `Deploy.cmd` under its original name and run the launcher.
 
-To [verify either ZIP manually](#verify-a-zip-manually) before extracting, download [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.3.0/SHA256SUMS.txt).
+### Install and check without opening the app
 
-1. In File Explorer, right-click the ZIP and choose **Extract All**. Use an empty, private, writable folder outside synced storage.
-2. Open the extracted folder and double-click **`Deploy.cmd`**. You can also run it from the root of a source checkout. Setup reuses a running ZoneDeck or finds and starts an existing copy. If missing, it downloads and verifies the portable edition first. ZoneDeck may open its first-run wizard.
-3. **Exit code `0`** means the tray components and ZoneDeck connection are ready. Setup prints the path to `WindowGuardZD.exe`. You decide when to enable protection.
+Paste this into PowerShell in a private, writable folder. It stops if `WindowGuard-v2.0.0` already exists. The one-click launcher installs files as needed, then runs the read-only application check. Expect exit code `0` and the executable path. No PIN or desktop interaction is needed.
 
-**Upgrading from v1.2.0 or earlier?** You can keep using the old copy. Setup leaves existing programs and settings in place. Deploy into a new empty folder. After the check passes, exit the old version and back up its entire `data/` folder. Before starting the new version, copy this backup next to the new `WindowGuardZD.exe` to keep your PIN, app list and activity history.
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $url = 'https://github.com/wind127/windows-app-lock/releases/download/v2.0.0'
+    $name = 'WindowGuard-v2.0.0-OneClick.zip'
+    $dir = (New-Item -ItemType Directory -Path '.\WindowGuard-v2.0.0').FullName
+    $zip = Join-Path $dir $name
+    $sums = Join-Path $dir 'SHA256SUMS.txt'
+    Invoke-WebRequest -UseBasicParsing "$url/$name" -OutFile $zip
+    Invoke-WebRequest -UseBasicParsing "$url/SHA256SUMS.txt" -OutFile $sums
+    $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+    $pattern = '^' + $sha + '\s+\*?' + [regex]::Escape($name) + '$'
+    if (!(Select-String -LiteralPath $sums -Pattern $pattern -Quiet)) { throw 'SHA-256 mismatch' }
+    Expand-Archive -LiteralPath $zip -DestinationPath $dir
+    & (Join-Path $dir 'Deploy.cmd') --check
+    if ($LASTEXITCODE -ne 0) { throw "Self-check failed ($LASTEXITCODE)" }
+    Write-Output "Exit code $LASTEXITCODE"
+    (Get-Item -LiteralPath (Join-Path $dir 'WindowGuard\WindowGuard.exe')).FullName
+}
+```
 
-**To enable protection**, configure a workspace you can hide in ZoneDeck. Exit upstream Window Guard if running, then double-click `WindowGuardZD.exe`. On first launch, an existing Window Guard profile supplies a copy of your app list and PIN verifier. Otherwise the list is empty and you set your own PIN.
+### Try it with two non-sensitive windows
 
-### Try it with a non-sensitive window
+Press **Ctrl + Alt + Q** or single-click the tray icon. Both windows should disappear without a prompt. Repeat and choose **取消** (cancel) to confirm they stay hidden. Try again, enter your PIN once and select **解锁全部** (unlock all). Both windows should return.
 
-1. Check for **ZoneDeck 已连接** (connected). If needed, select **设置 PIN** to set a 4–12 digit PIN. Once set, the button reads **更改 PIN** (change PIN). Open a test app. Select **保护应用** (protected apps) in the left sidebar, click **添加应用** (add app) and select its window. The list uses icons from local executables when available and falls back to bundled Microsoft Fluent icons.
-2. Hide the workspace using the configured ZoneDeck shortcut or double-click the middle mouse button if enabled. All listed apps lock silently. Check the **已上锁** count to see how many apps are locked. You can also use **立即静默上锁** to lock directly.
-3. Bring the test window back. Cancel the PIN prompt and confirm the window stays hidden. Reopen it and enter the correct PIN to unlock just that app. An incorrect PIN shows an error in the prompt. Three consecutive mistakes pause retries for 15 seconds.
-4. Open **触发记录** (activity) from the left sidebar or tray to check the time, executable, event and result. Select **失败** (failed) to find incorrect PIN attempts. Choose **全部** (all) to see all events again. **收起到托盘** hides the dashboard and keeps protection running. Choose **退出** to quit.
+Double-click the tray icon to open settings or right-click it for the menu. **触发记录** shows activity. **收起到托盘** keeps protection active. Choose **退出** to quit.
 
 ## What counts as a trigger?
 
 | Action | Expected behavior |
 | --- | --- |
-| Hide the workspace | The read-only ZoneDeck status changes to hidden. All listed apps lock, including those outside this workspace. |
-| Minimize one window or change workspaces | No lock unless ZoneDeck reports a hidden workspace. If there is nothing to hide, use the manual lock. |
-| Restore the workspace | Each protected app showing a window can prompt separately. ZoneDeck's own password still applies if configured. |
-| Launch an already running app | A newly visible main window can trigger a prompt. If no window appears, use **解锁所选应用** (unlock selected). Restore windows held by ZoneDeck through ZoneDeck itself. |
+| Press the shortcut or single-click the tray icon while any app is unlocked | Hide the protected windows and lock all listed apps. **立即上锁** also locks them. |
+| Press again, click again or select **解锁全部** | One correct PIN unlocks **all** currently locked apps, even if you only need one. Window Guard restores the windows it hid. It won't restart apps you've closed. |
+| Bring back any locked app | A visible main window prompts for the same unlock-all PIN. If no window appears, use **解锁全部** in the dashboard. |
+| Cancel or enter the wrong PIN | All locks remain in place. Three consecutive mistakes pause retries for 15 seconds. |
 | Exit a previously locked app | It locks again after all matching processes exit. Background processes can delay this. |
 
 ## Local data and limits
 
 The activity view loads the latest 200 entries from the last 30 local calendar days. Filters apply only to those entries. **全部** (all) includes lock and reopen events. **成功** (successful), **失败** (failed) and **已取消** (canceled) show matching verification results. Use **打开日志目录** (open log folder) to access the full daily logs in `data/history/guard-history-YYYY-MM-DD.jsonl`.
 
+On first launch without a local `data/config.json`, Window Guard copies the app list and PIN verifier from the original Window Guard profile if available. The two profiles then remain independent.
+
 No PINs, window titles, screenshots or typed text are logged. The **entire `data/` folder is private**, including the PIN verifier and executable paths in `config.json`. Keep it out of bug reports and distribution archives.
 
-This is a visual privacy aid for short breaks. A window may flash briefly, and an automatic popup can count as a reopen. Logs cannot identify a person. If the ZoneDeck connection drops, existing locks stay in effect but new hide events can be missed. Elevated windows may resist hiding. Anyone with sufficient local access can stop the app or edit its files. Use **Win + L** for unattended confidential work.
+This is a visual privacy aid for short breaks. A window may flash briefly, and an automatic popup can count as a reopen. Logs cannot identify a person. Elevated windows may resist hiding. Anyone with sufficient local access can stop the app or edit its files. Use **Win + L** for unattended confidential work.
 
 ## Setup options and troubleshooting
 
-Setup looks for the app next to the scripts and in `WindowGuardZD\`. If missing, it downloads the full v1.3.0 ZIP and `SHA256SUMS.txt` from the release page. It requires exactly one checksum matching the ZIP filename, verifies the archive, then checks `WindowGuardZD.exe` and the contents of `_internal\` against the digest pinned in the script.
+The **全局快捷键** (global shortcut) menu in the lower left offers **Ctrl + Alt + Q** (default), **Ctrl + Q**, **Ctrl + Shift + F11** or off. If another program uses your shortcut, choose a different one. Some apps use **Ctrl + Q** to quit. The tray icon works with the shortcut disabled.
 
-Setup checks installed and common portable locations for ZoneDeck. If none is found, it downloads [ZoneDeck 4.0.0 portable](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0), verifies the SHA-256 checksum and extracts it into `ZoneDeck\` next to `WindowGuardZD.exe`.
+### Check an existing installation
 
-If ZoneDeck is running but unresponsive, setup retries without starting a second instance. Discovery skips incomplete or unverified copies. Before launch, setup checks both `ZoneDeck.exe` and `config.exe` against the official 4.0.0 hashes or accepts signed 4.x updates from the same publisher. An invalid explicit path or an occupied download destination stops setup without overwriting existing files.
+Open PowerShell in the folder containing `WindowGuard.exe` and run `.\Deploy.cmd --check`, then `$LASTEXITCODE`. The portable launcher uses local files only. It does not start another instance in the same session. The outer one-click launcher checks the existing program files before reuse. If they differ or the installation is incomplete, extract the package to a fresh folder.
 
-To capture the exit code, open PowerShell in the script folder. If your portable ZoneDeck is stopped and stored elsewhere, append `-ZoneDeckPath "$HOME\Apps\ZoneDeck\ZoneDeck.exe"` to the first line using your own path.
+### Upgrade from the linked edition
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy.ps1
-$LASTEXITCODE
-```
+Restore any windows hidden by ZoneDeck or another tool before quitting those tools. Unlock your apps and exit the old Window Guard normally from its tray menu. The standalone edition will refuse to start while the old edition is running.
 
-| Exit code | Meaning and next step |
-| --- | --- |
-| `0` | Check passed. Start `WindowGuardZD.exe` when ready to protect apps. |
-| `1` | Setup failed. Check the reported folder permissions, download or checksum error. |
-| `2` | App resources are missing. Keep the entire `_internal` folder alongside the executable. |
-| `3` | ZoneDeck did not respond. Check that it is running, finish first-run setup and retry. |
-
-### Run only the read-only check
-
-Run this command in the folder containing `WindowGuardZD.exe`. The check runs without downloading files, starting ZoneDeck, opening windows or reading your profile. It returns `3` if ZoneDeck is offline.
-
-```powershell
-(Start-Process .\WindowGuardZD.exe -ArgumentList "--check","--require-zone" -Wait -PassThru -WindowStyle Hidden).ExitCode
-```
-
-### Verify a ZIP manually
-
-Save your ZIP and `SHA256SUMS.txt` together and open PowerShell in that folder. For the full package, change the filename on the first line to `WindowGuardZD-1.3.0-windows-x64.zip`. Extract only after you see `SHA-256 OK`. The app is unsigned and Windows may display an unknown publisher warning.
-
-```powershell
-$zip = "WindowGuardZD-1.3.0-OneClick.zip"
-& {
-    $rows = @(Get-Content -LiteralPath .\SHA256SUMS.txt -ErrorAction Stop | Where-Object { ($_ -split '\s+', 2)[1] -eq $zip })
-    if ($rows.Count -ne 1) { throw "Expected one checksum for $zip" }
-    $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash
-    if ($hash -ne ($rows[0] -split '\s+')[0]) { throw "SHA-256 mismatch" }
-    "SHA-256 OK"
-}
-```
+To prepare the new folder without launching the app, extract the portable ZIP or run `.\Deploy.cmd --check` from the one-click folder. Back up the old app's entire `data/` folder. Before first launch, copy the backup next to the new `WindowGuard.exe` in a fresh folder to keep your PIN, app list and history. Use the new build's `_internal`. The launcher leaves the old programs installed. Use the new launcher instead of any old shortcut that also starts ZoneDeck.
 
 ## Run from source
 
-From PowerShell with Git and 64-bit Python 3.10–3.12 including Tk, run these commands.
+Use a source folder containing `standalone_guard.py` and 64-bit Python 3.11–3.12 with Tk. In PowerShell, run the following commands.
 
 ```powershell
-git clone https://github.com/wind127/window-guard-zonedeck.git
-cd window-guard-zonedeck
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r versions.txt
-.\.venv\Scripts\python.exe linked_guard.py --check --require-zone
+.\.venv\Scripts\python.exe standalone_guard.py --check
 $LASTEXITCODE
 ```
 
-The exit codes match the portable check above. To start the UI, run `.\.venv\Scripts\pythonw.exe linked_guard.py`.
+Expect `0`. To open the app from source, run `.\.venv\Scripts\pythonw.exe standalone_guard.py`.
 
 ## Build and test
 
-After installing the source dependencies above, run `.\build.ps1 -Python .\.venv\Scripts\python.exe` in PowerShell 7. It runs the unit tests, a GUI test on a separate non-input desktop and a packaged self-check. Output goes to `build\dist\WindowGuardZD`, including `Deploy.cmd` and `deploy.ps1`. Keep `_internal` alongside the executable. Use a fresh `-BuildRoot` for each build. The entry point for this edition is `linked_guard.py`.
+Install the [source dependencies](#run-from-source) first. In PowerShell 7, run the build from the source folder.
+
+```powershell
+.\build.ps1 -Python .\.venv\Scripts\python.exe
+.\build\dist\WindowGuard\Deploy.cmd --check
+$LASTEXITCODE
+```
+
+The build runs unit tests, GUI tests on a separate non-input desktop and a packaged self-check. The default output is `build\dist\WindowGuard\WindowGuard.exe`. Use a fresh `-BuildRoot` for each build and adjust the check path accordingly.
 
 ## Credits
 
-Based on [Window Guard v0.6.1](https://github.com/Gexos/window-guard/tree/v0.6.1) by Giorgos Xanthopoulos (Gexos). Its original module and artwork retain their [MIT license](LICENSE). This independent edition adds the ZoneDeck status listener, silent locking and local activity history. [ZoneDeck](https://github.com/IvanHanloth/ZoneDeck) runs separately. See [third-party notices](THIRD_PARTY.md).
+Based on [Window Guard v0.6.1](https://github.com/Gexos/window-guard/tree/v0.6.1) by Giorgos Xanthopoulos (Gexos). Its original module and artwork retain their [MIT license](LICENSE). This standalone edition adds a global shortcut, tray controls, a single PIN check for all locked apps and local activity history. See [third-party notices](THIRD_PARTY.md).

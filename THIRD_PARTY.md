@@ -1,14 +1,14 @@
 # Third-party software · 第三方组件
 
-This is an independent integration for Windows. ZoneDeck runs separately and is not bundled. If setup cannot find a local copy, it downloads the [official ZoneDeck 4.0.0 portable ZIP](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0) and verifies its SHA-256 checksum before extraction. The MIT terms in [LICENSE](LICENSE) cover the application. Dependencies retain their own licenses.
+Window Guard v2.0.0 runs as a standalone Windows app. The [MIT license](LICENSE) covers the application. Third-party components retain their own licenses. ZoneDeck was an external program in earlier releases. The v2.0.0 launcher retrieves only the matching Window Guard portable archive and verifies it against the SHA-256 in `portable.txt`.
 
-本联动版是独立项目，未捆绑单独运行的 ZoneDeck。部署脚本找不到本地副本时，会从[官方发布页](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0)下载 ZoneDeck 4.0.0 便携包，校验 SHA-256 后再解压。应用采用 [MIT 许可](LICENSE)，第三方依赖保留各自的许可证。
+Window Guard v2.0.0 在 Windows 上独立运行。应用采用 [MIT 许可](LICENSE)，第三方组件保留各自的许可证。旧版曾与外部程序 ZoneDeck 联动。v2.0.0 一键部署脚本只下载同版 Window Guard 便携包，按 `portable.txt` 中的 SHA-256 校验。
 
 | Component / 组件 | Use / 用途 | Source and terms / 来源和许可 |
 | --- | --- | --- |
 | Window Guard 0.6.1 | Original `window_guard.py`, application and tray icons / 原始模块和图标 | [Gexos, MIT](https://github.com/Gexos/window-guard/tree/v0.6.1) |
 | Microsoft Fluent UI System Icons (`@fluentui/svg-icons` 1.1.348) | Interface and fallback app icons / 界面图标和应用备用图标 | [Microsoft, MIT](https://github.com/microsoft/fluentui-system-icons/tree/953b27cf2619d09f10a700ab48f11f423140e1aa) · [npm](https://www.npmjs.com/package/@fluentui/svg-icons/v/1.1.348) |
-| ZoneDeck 4.0.0 | External program, read-only status via a named pipe / 独立程序，通过命名管道只读查询 | [ZoneDeck, GPL-3.0](https://github.com/IvanHanloth/ZoneDeck/tree/v4.0.0) |
+| ZoneDeck 4.0.0 | Historical integration through v1.3.0 only / 仅用于 v1.3.0 及更早版本的联动 | [ZoneDeck, GPL-3.0](https://github.com/IvanHanloth/ZoneDeck/tree/v4.0.0) |
 | pystray 0.19.5 | System tray / 托盘 | [Moses Palmér, LGPL-3.0-or-later](https://pypi.org/project/pystray/0.19.5/) |
 | Pillow 12.3.0 | Reading icon files / 读取图标 | [Pillow, MIT-CMU and included notices](https://pypi.org/project/pillow/12.3.0/) |
 | six 1.17.0 | pystray dependency / 托盘组件依赖 | [six, MIT](https://pypi.org/project/six/1.17.0/) |
@@ -23,9 +23,9 @@ Copyright (c) 2020 Microsoft Corporation. The [MIT license](assets/fluent/LICENS
 
 ## Portable release · 便携版
 
-The Windows ZIP contains the license texts in `licenses/`, the matching application sources in `sources/application.zip` and the unmodified pure Python pystray wheel in `sources/`. Open the wheel as a ZIP to read or edit its Python sources. The Windows runtime components come from [CPython 3.12.11 for Windows x64](https://github.com/astral-sh/python-build-standalone/releases/tag/20250818).
+When distributing a Windows build, include the applicable license texts in `licenses/`, the matching application sources in `sources/application.zip` and the unmodified pure Python pystray wheel in `sources/`. Open the wheel as a ZIP to read or edit its Python sources. Include notices for the runtime used to build the package, such as [CPython 3.12.11 for Windows x64](https://github.com/astral-sh/python-build-standalone/releases/tag/20250818).
 
-Windows 便携包中的 `licenses/` 提供许可原文，`sources/application.zip` 提供对应的应用源码，`sources/` 还包含未经改动的 pystray 纯 Python wheel。按 ZIP 格式打开 wheel 即可查看和修改源码。Windows 运行时来自上方链接中的 CPython 3.12.11 x64 发行包。
+分发 Windows 便携包时，请在 `licenses/` 中附上相应许可原文，在 `sources/application.zip` 中提供对应的应用源码，并在 `sources/` 中附上未经改动的 pystray 纯 Python wheel。按 ZIP 格式打开 wheel 即可查看和修改源码。请附上构建所用运行时的许可声明，例如上方链接中的 CPython 3.12.11 x64 发行包。
 
 ## Rebuild with a different tray library
 

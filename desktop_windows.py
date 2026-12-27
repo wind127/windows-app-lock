@@ -28,14 +28,13 @@ _iconic = _use('IsIconic',wt.BOOL,HW)
 _rect = _use('GetWindowRect',wt.BOOL,HW,ct.POINTER(wt.RECT))
 _style = _use('GetWindowLongW',wt.LONG,HW,ct.c_int)
 _async = _use('ShowWindowAsync',wt.BOOL,HW,ct.c_int)
-_root = _use('GetAncestor',HW,HW,wt.UINT)
 _ignored = {'tooltips_class32','#32768','ime','msctfime ui','sysshadow','chrome_legacyrenderwidgethosthwnd',
             'chrome_systemmessagewindow','applicationmanager_immersiveshellwindow','syspager'}
 
 
 def suitable(cls, exstyle, width, height, minimized):
-    return (not minimized and not exstyle & (0x80 | 0x08000000) and
-            cls.casefold() not in _ignored and width > 8 and height > 8)
+    return (not exstyle & (0x80 | 0x08000000) and
+            cls.casefold() not in _ignored and (minimized or (width > 8 and height > 8)))
 
 
 def _main_window(hwnd):
@@ -51,8 +50,7 @@ class DesktopWindows:
         self.running = set()
         self.events = deque(maxlen=512)
         self._hooks = []
-        self._recent_hides = {}
-        self._early = {}
+        self._minimized = set()
         self._queued = {}
         self._delayed=set()
         self.hide_failures=[]
@@ -119,23 +117,24 @@ class DesktopWindows:
         self.running=set(self._pids.values())
         self._check_after=now+1.0
 
+    def rescan(self):
+        # A program started just before locking may not have generated a foreground event.
+        self._check_after=0
+
     def snapshot(self):
         now=time.monotonic()
-        events=[]
-        while self.events:
-            events.append(self.events.popleft())
-        if now>=self._check_after or any(e==EVENT_FOREGROUND and wg.window_pid(h) not in self._pids
-                                        for _,e,h in events):
+        events=list(self.events)
+        self.events.clear()
+        if now>=self._check_after or any(e in (EVENT_FOREGROUND,EVENT_SHOW)
+                                        and wg.window_pid(h) not in self._pids for _,e,h in events):
             self._reload(now)
-        for stamp,event,hwnd in events:
-            identity=self._identity(hwnd)
-            if not identity or _root(hwnd,2)!=hwnd:
-                continue
-            name,ref=identity
-            if not self.accepts(name,hwnd,ref[1]):
-                continue
-            if event==EVENT_HIDE or _main_window(hwnd):
-                self.track_transition(name,ref,event,stamp)
+        for _,event,hwnd in events:
+            if event==EVENT_HIDE:
+                identity=self._identity(hwnd)
+                if identity:
+                    ref=identity[1]
+                    self._queued.pop(ref,None)
+                    self._delayed.discard(ref)
         visible={n:set() for n in self.names.values()}
         @wg.WNDENUMPROC
         def cb(hwnd,_):
@@ -148,17 +147,7 @@ class DesktopWindows:
             return True
         u.EnumWindows(cb,0)
         self.visible=visible
-        self._recent_hides={r:t for r,t in self._recent_hides.items() if now-t<.65}
-        self._early={n:i for n,i in self._early.items() if now-i[0]<.55}
         return self.settle(now)
-
-    def track_transition(self,name,ref,event,stamp):
-        if event==EVENT_HIDE:
-            self._queued.pop(ref,None)
-            if ref in self.visible.get(name,()):
-                self._recent_hides[ref]=stamp
-        elif event==EVENT_SHOW and stamp-self._recent_hides.get(ref,-10)<.65:
-            self._early[name]=(stamp,ref)
 
     def settle(self,now):
         self.hide_failures=[]
@@ -176,13 +165,6 @@ class DesktopWindows:
                     self._queued[ref]=now
         return {app:refs.difference(self._queued) for app,refs in self.visible.items()}
 
-    def early_requests(self):
-        # Do not treat minimization, or an old show event followed by a hide, as a request.
-        result={name:{ref} for name,(_,ref) in self._early.items() if ref in self.visible.get(name,set())}
-        self._early.clear()
-        self._recent_hides.clear()
-        return result
-
     def _same(self,app,ref):
         hwnd,pid=ref
         return u.IsWindow(hwnd) and wg.window_pid(hwnd)==pid and self.accepts(app,hwnd,pid)
@@ -194,14 +176,19 @@ class DesktopWindows:
             return False
         if ref in self._queued:
             return True
+        minimized=bool(_iconic(ref[0]))
         ok=bool(_async(ref[0],0))
         if ok:
+            if minimized:
+                self._minimized.add(ref)
             self._queued[ref]=time.monotonic()
         return ok
 
     def restore(self, app, ref):
         self._queued.pop(ref,None)
         self._delayed.discard(ref)
+        mode=7 if ref in self._minimized else 8  # Preserve minimized/maximized state, no activation.
+        self._minimized.discard(ref)
         if self._same(app,ref):
-            return bool(_async(ref[0],4))
+            return bool(_async(ref[0],mode))
         return False

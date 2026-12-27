@@ -1,58 +1,50 @@
+import ctypes as ct
+from ctypes import wintypes as wt
 import unittest
+from unittest.mock import patch
 import sys
-from importlib.util import find_spec
 from pathlib import Path
 import tempfile
 import json
+import uuid
+
+import standalone_guard as guard
 import window_guard as wg
+from desktop_controls import HOTKEYS
+from desktop_windows import DesktopWindows, suitable
 
 
 class Checks(unittest.TestCase):
     def test_fresh_start_has_no_default_pin_or_apps(self):
-        import linked_guard as lg
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            fresh = lg.load_local(home/'data', home/'missing.json')
+            fresh = guard.load_local(home/'data', home/'missing.json')
             self.assertEqual(fresh, dict(pin=None, protected_apps=[]))
 
-    def test_prepare_handles_any_selected_app(self):
-        import linked_guard as lg
-        from unittest.mock import patch
+    def test_only_supported_local_hotkeys_are_loaded(self):
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
-            source = home/'source.json'
-            config = dict(pin=wg.make_pin('742159'), protected_apps=[
-                dict(name='DemoNotes.exe', path=r'X:\Demo\DemoNotes.exe')])
-            source.write_text(json.dumps(config), encoding='utf-8')
-            with patch.object(wg, 'CONFIG_FILE', source), \
-                 patch.object(lg, 'DesktopWindows') as windows, \
-                 patch.object(lg, 'read_status', return_value={'hidden': False}):
-                preview = windows.return_value
-                preview.running = {'DemoNotes.exe'}
-                preview._pids = {222: 'DemoNotes.exe'}
-                preview.accepts.return_value = True
-                self.assertEqual(0, lg.prepare(home/'data'))
-
-    def test_handoff_rejects_missing_pin_or_wrong_programs(self):
-        import linked_guard as lg
-        self.assertTrue(hasattr(lg,'handoff_profile'),'No verified handoff of current apps')
-        valid=dict(pin=wg.make_pin('420325'),protected_apps=[dict(name='msedge.exe',path='x')])
-        with self.assertRaises(ValueError):
-            lg.handoff_profile(dict(pin=None,protected_apps=[]),{'msedge.exe'})
-        with self.assertRaises(ValueError):
-            lg.handoff_profile(valid,{'other.exe'})
-        self.assertTrue(lg.handoff_profile(valid,{'msedge.exe'}))
+            folder = Path(tmp)/'data'
+            source = Path(tmp)/'reference.json'
+            guard.save_json(source, {'hotkey': HOTKEYS[-1], 'unlock_all': True})
+            self.assertEqual(guard.load_local(folder, source), dict(pin=None, protected_apps=[]))
+            for key in (*HOTKEYS, 'unknown', '', None, 1, False, [], {}):
+                with self.subTest(key=key):
+                    guard.save_json(folder/'config.json', {'hotkey': key, 'unlock_all': True})
+                    cfg = guard.load_local(folder, source)
+                    self.assertNotIn('unlock_all', cfg)
+                    if key in HOTKEYS:
+                        self.assertEqual(cfg['hotkey'], key)
+                    else:
+                        self.assertNotIn('hotkey', cfg)
 
     def test_config_import_is_separate(self):
-        self.assertTrue(find_spec('linked_guard'), 'No configuration importer yet')
-        from linked_guard import load_local
-        folder=Path(tempfile.mkdtemp())
+        folder=Path(self.enterContext(tempfile.TemporaryDirectory()))
         original=folder/'reference.json'
         config=dict(protected_apps=[dict(name='test.exe',path=r'F:\Demo\test.exe')],pin=wg.make_pin('415726'),start_with_windows=True)
         source=json.dumps(config)
         original.write_text(source,encoding='utf-8')
         appdata=folder/'local'
-        cfg=load_local(appdata, original)
+        cfg=guard.load_local(appdata, original)
         self.assertEqual(1,len(cfg['protected_apps']))
         self.assertTrue(wg.check_pin('415726',cfg['pin']))
         self.assertNotIn('415726',(appdata/'config.json').read_text(encoding='utf-8'))
@@ -60,29 +52,24 @@ class Checks(unittest.TestCase):
         self.assertNotIn('start_with_windows',cfg)
         other=folder/'other.json'
         other.write_text('{"protected_apps":[]}',encoding='utf-8')
-        self.assertEqual(cfg,load_local(appdata,other))
+        self.assertEqual(cfg,guard.load_local(appdata,other))
 
     def test_no_invalid_settings_overwrite(self):
-        self.assertTrue(find_spec('linked_guard'),'No configuration importer yet')
-        from linked_guard import load_local
-        folder=Path(tempfile.mkdtemp())
+        folder=Path(self.enterContext(tempfile.TemporaryDirectory()))
         (folder/'config.json').write_text('{bad', encoding='utf-8')
-        with self.assertRaises(ValueError): load_local(folder, folder/'not-real')
+        with self.assertRaises(ValueError): guard.load_local(folder, folder/'not-real')
         self.assertEqual('{bad',(folder/'config.json').read_text(encoding='utf-8'))
 
     def test_ignore_non_application_windows(self):
-        self.assertTrue(find_spec('desktop_windows'),'Window classification missing')
-        from desktop_windows import suitable
         self.assertTrue(suitable('Chrome_WidgetWin_1',0,1100,580,False))
-        self.assertFalse(suitable('Chrome_WidgetWin_1',0,1100,580,True))
+        self.assertTrue(suitable('Chrome_WidgetWin_1',0,0,0,True))
+        self.assertFalse(suitable('tooltips_class32',0,0,0,True))
         self.assertFalse(suitable('tooltips_class32',0,130,75,False))
         self.assertFalse(suitable('Chrome_WidgetWin_1',0x80,130,75,False))
         self.assertFalse(suitable('Chrome_WidgetWin_1',0x08000000,130,75,False))
         self.assertFalse(suitable('Chrome_WidgetWin_1',0,0,0,False))
 
     def test_guard_never_hides_own_process(self):
-        self.assertTrue(find_spec('desktop_windows'),'Window classification missing')
-        from desktop_windows import DesktopWindows
         import os
         exe=Path(sys.executable)
         win=DesktopWindows([dict(name=exe.name,path=str(exe))])
@@ -90,23 +77,71 @@ class Checks(unittest.TestCase):
 
 
 class InstanceTests(unittest.TestCase):
-    def test_one_instance_and_notify(self):
-        import linked_guard as lg
-        import uuid
-        self.assertTrue(hasattr(lg,'Instance'),'Avoid duplicate processes and duplicate prompts')
-        key='Local\\WindowGuardZDTest'+uuid.uuid4().hex
-        with lg.Instance(key) as first:
+    def test_one_instance_per_session_and_release(self):
+        key='Local\\WindowGuardTest'+uuid.uuid4().hex
+        with guard.Instance(key) as first:
             self.assertTrue(first.primary)
-            self.assertFalse(first.wake())
-            with lg.Instance(key) as second:
+            with guard.Instance(key) as second:
                 self.assertFalse(second.primary)
-            self.assertTrue(first.wake())
-            self.assertFalse(first.wake())
+        with guard.Instance(key) as replacement:
+            self.assertTrue(replacement.primary)
+
+    def test_duplicate_does_not_signal_previous_version(self):
+        # Simulate the previous version's named event without touching a real instance.
+        kernel = ct.WinDLL('kernel32', use_last_error=True)
+        kernel.CreateEventW.argtypes = (ct.c_void_p, wt.BOOL, wt.BOOL, wt.LPCWSTR)
+        kernel.CreateEventW.restype = wt.HANDLE
+        kernel.WaitForSingleObject.argtypes = (wt.HANDLE, wt.DWORD)
+        kernel.WaitForSingleObject.restype = wt.DWORD
+        kernel.CloseHandle.argtypes = (wt.HANDLE,)
+        key = 'Local\\WindowGuardTest'+uuid.uuid4().hex
+        event = kernel.CreateEventW(None, False, False, key)
+        self.assertTrue(event)
+        try:
+            with guard.Instance(key) as duplicate:
+                self.assertFalse(duplicate.primary)
+            self.assertEqual(kernel.WaitForSingleObject(event, 0), 258)  # WAIT_TIMEOUT
+        finally:
+            kernel.CloseHandle(event)
+
+
+class StartupTests(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(wg, 'program_dir', return_value=self.home))
+        self.enterContext(patch.object(wg, 'CONFIG_FILE', self.home/'reference.json'))
+        self.enterContext(patch.object(guard, 'load_local', side_effect=AssertionError('profile access')))
+        self.enterContext(patch.object(guard.tk, 'Tk', side_effect=AssertionError('unexpected UI')))
+        self.instance = self.enterContext(patch.object(guard, 'Instance'))
+        self.instance.return_value.__enter__.return_value.primary = False
+
+    def invoke(self, *options):
+        with patch.object(sys, 'argv', ['WindowGuard.exe', *options]):
+            code = guard.main()
+        self.assertEqual([], list(self.home.iterdir()))
+        return code
+
+    def test_check_only_reads_packaged_resources(self):
+        self.assertEqual(0, self.invoke('--check'))
+        with patch.object(guard, 'icons_ready', return_value=False):
+            self.assertEqual(2, self.invoke('--check'))
+        self.instance.assert_not_called()
+
+    def test_unknown_or_mixed_options_never_launch(self):
+        for args in (('--unknown',), ('--tray', 'extra'), ('--check', '--tray'), ('--check', 'extra')):
+            with self.subTest(args=args):
+                self.assertEqual(2, self.invoke(*args))
+        self.instance.assert_not_called()
+
+    def test_normal_and_tray_duplicate_exit_silently(self):
+        self.assertEqual(0, self.invoke())
+        self.assertEqual(0, self.invoke('--tray'))
+        self.assertEqual(2, self.instance.call_count)
+
 
 class Edges(unittest.TestCase):
     def test_different_path_does_not_keep_an_exited_target_running(self):
         import desktop_windows as d
-        from unittest.mock import patch
         name = 'DemoNotes.exe'
         win = d.DesktopWindows([dict(name=name, path=r'X:\Demo\DemoNotes.exe')])
         with patch.object(wg, 'processes', return_value={23783: {'name':name}}), \
@@ -117,7 +152,6 @@ class Edges(unittest.TestCase):
 
     def test_same_filename_elsewhere_not_locked(self):
         import desktop_windows as d
-        from unittest.mock import patch
         win=d.DesktopWindows([dict(name='msedge.exe',path=r'F:\Edge\msedge.exe')])
         with patch.object(wg,'process_path',return_value=r'E:\other\msedge.exe'):
             self.assertFalse(win.accepts('msedge.exe',99,238081))
@@ -129,19 +163,22 @@ class Edges(unittest.TestCase):
         with patch.object(wg,'process_path',return_value=prefix+'3.1.4.0'+suffix):
             self.assertTrue(win.accepts('ChatGPT.exe',10,31459))
 
-    def test_frontmost_sibling_does_not_count_as_reopening(self):
+    def test_restore_keeps_minimized_state_without_activation(self):
         import desktop_windows as d
-        app='msedge.exe'
-        w=d.DesktopWindows([dict(name=app,path='')])
-        a,b=(2,33),(3,33)
-        self.assertTrue(hasattr(w,'track_transition'),'No event correlation')
-        w.visible[app]={a,b}
-        w.track_transition(app,a,d.EVENT_HIDE,1.0)
-        w.track_transition(app,b,d.EVENT_FOREGROUND,1.05)
-        self.assertEqual({},w.early_requests())
-        w.track_transition(app,a,d.EVENT_HIDE,1.0)
-        w.track_transition(app,a,d.EVENT_SHOW,1.1)
-        self.assertEqual({app:{a}},w.early_requests())
+        app = 'DemoNotes.exe'
+        ref = (123, 456)
+        win = DesktopWindows([dict(name=app, path='')])
+        with patch.object(win, '_same', return_value=True), \
+             patch.object(d, 'u') as user, patch.object(d, '_iconic') as iconic, \
+             patch.object(d, '_async', return_value=True) as show:
+            user.IsWindowVisible.return_value = True
+            # Same window twice. The first lock must not affect the next restore.
+            for minimized, mode in ((True, 7), (False, 8)):
+                iconic.return_value = minimized
+                self.assertTrue(win.hide(app, ref))
+                show.assert_called_with(ref[0], 0)
+                self.assertTrue(win.restore(app, ref))
+                show.assert_called_with(ref[0], mode)
 
     def test_slow_hide_is_not_an_activation(self):
         import desktop_windows as d

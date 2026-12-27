@@ -1,4 +1,4 @@
-"""Window Guard · ZoneDeck edition. Local fork using Gexos/Window Guard 0.6.1 (MIT)."""
+"""Standalone Window Guard based on Gexos/Window Guard 0.6.1 (MIT)."""
 from __future__ import annotations
 
 import ctypes as ct
@@ -18,16 +18,16 @@ import window_guard as wg
 from desktop_windows import DesktopWindows
 from guard_history import History
 from protection import Protection
-from zone_status import ZoneWatcher, read_status
+from desktop_controls import DesktopControls, HOTKEYS
 
 from app_icons import load_app_icon
 from guard_picker import choose_app
 from guard_ui import (Theme, StatusTable, ACCENT, BG, PAPER, DIM, INK, GREEN, RED,
                       AMBER, SOFT, LINE, RAIL, icons_ready)
 
-TITLE='Window Guard · ZoneDeck 联动版'
-VERSION='1.3.0'
-DENY={'explorer.exe','windowguard.exe','windowguardzd.exe','zonedeck.exe','config.exe',
+TITLE='Window Guard'
+VERSION='2.0.0'
+DENY={'explorer.exe','windowguard.exe','windowguardzd.exe',
       'taskmgr.exe','winlogon.exe','dwm.exe','csrss.exe','shellexperiencehost.exe','applicationframehost.exe',
       'powershell.exe','pwsh.exe','cmd.exe','conhost.exe','sihost.exe','systemsettings.exe','securityhealthsystray.exe'}
 
@@ -62,39 +62,11 @@ def load_local(folder, source):
     if pin is not None and not (isinstance(pin,dict) and {'salt','hash','iterations'}<=pin.keys()):
         raise ValueError('PIN 配置异常，请先核实原版设置。')
     config={'pin':pin,'protected_apps':apps}
+    if dest.exists() and data.get('hotkey') in HOTKEYS:
+        config['hotkey']=data['hotkey']
     if not dest.exists():
         save_json(dest,config)
     return config
-
-
-def handoff_profile(config, expected):
-    if not expected or not config.get('pin') or {a['name'].casefold() for a in config['protected_apps']}!=expected:
-        raise ValueError('需要核对原版设置')
-    return True
-
-
-def prepare(folder):
-    """Verify the user's existing companion config before a one-time upgrade, without displaying it."""
-    if not wg.CONFIG_FILE.is_file():
-        return 6
-    original=read_json(wg.CONFIG_FILE)
-    expected={a['name'].casefold() for a in original['protected_apps']}
-    handoff_profile(original,expected)
-    preview=DesktopWindows(original['protected_apps'])
-    preview.snapshot()
-    matching={app.casefold() for app in preview.running}
-    if matching!=expected:
-        return 7
-    for name in preview.running:
-        if not any(preview.accepts(name,0,pid) for pid,app in preview._pids.items() if app==name):
-            return 8
-    if not any(read_status(300) for _ in range(3)):
-        return 9
-    local=load_local(folder,wg.CONFIG_FILE)
-    handoff_profile(local,expected)
-    def paths(config):
-        return {a['name'].casefold():wg.norm(a.get('path') or '') for a in config['protected_apps']}
-    return 0 if local['pin']==original['pin'] and paths(local)==paths(original) else 10
 
 
 def center(win, width, height):
@@ -106,19 +78,23 @@ def center(win, width, height):
     win.geometry(f'{width}x{height}+{x}+{y}')
 
 
-class LinkedGuard:
-    def __init__(self,root,folder,cfg,watcher,windows,tray=True):
+class StandaloneGuard:
+    def __init__(self,root,folder,cfg,windows,tray=True):
         self.root,self.folder,self.cfg=root,Path(folder),cfg
-        self.watcher,self.windows=watcher,windows
+        self.windows=windows
         self.history=History(self.folder/'history')
         self.lock_path=self.folder/'state.json'
         self.closing=False
         self.tray=None
         self.jobs=queue.SimpleQueue()
         self.prompt=self.pin_entry=self.current=None
-        self.last_zone=None
+        self.prompt_scope=frozenset()
+        self.hotkey_name=cfg.get('hotkey',HOTKEYS[0])
+        self.active_key=HOTKEYS[-1]
+        self.key_warning=''
         self.last_running=set()
         self.warning=''
+        self.hide_warning=False
         self._busy=False
         self._paint=True
         self._dirty_history=True
@@ -134,7 +110,6 @@ class LinkedGuard:
             self.warning='系统窗口通知不可用，已采用轮询。'
         self.windows.snapshot()
         self.last_running=self.windows.running.copy()
-        self.watcher.start()
         if self.lock_path.exists() and self.guard.pin:
             armed=read_json(self.lock_path).get('armed',[])
             remain=[x for x in self.guard.apps if x in armed]
@@ -154,7 +129,10 @@ class LinkedGuard:
         if not self.history.record(app,action,result):
             self.warning='本次记录写入失败，请检查磁盘空间和目录权限。'
         if result=='遮挡失败':
-            self.warning='有窗口未能隐藏，请检查应用权限。'
+            # A failed hide must not look like a successful departure.
+            if not self.hide_warning:
+                self.hide_warning=True
+                self.root.after_idle(self.show)
         self._dirty_history=True
         self._paint=True
 
@@ -186,8 +164,12 @@ class LinkedGuard:
         self.indicator = tk.Frame(rail, bg=ACCENT)
         tools = ttk.Frame(rail, style='Rail.TFrame')
         tools.pack(side='bottom', fill='x', padx=p(12), pady=p(16))
-        self.connection = v.label(tools, size=12, bg=RAIL, compound='left')
-        self.connection.pack(anchor='w', padx=p(12), pady=p(12))
+        v.label(tools, '全局快捷键', 12, DIM, bg=RAIL).pack(anchor='w', padx=p(8))
+        self.hotkey_var = tk.StringVar(value=self.hotkey_name)
+        self.hotkey_box = ttk.Combobox(tools, textvariable=self.hotkey_var, values=HOTKEYS,
+                                       state='disabled', width=14, font=v.font(13))
+        self.hotkey_box.pack(fill='x', padx=p(8), pady=(p(6),p(14)))
+        self.hotkey_box.bind('<<ComboboxSelected>>',self.change_hotkey)
         tk.Frame(tools, height=1, bg=LINE).pack(fill='x', padx=p(4), pady=(0,p(8)))
         self.pin_button = v.button(tools, '设置 PIN', self.set_pin, 'Rail', 'key')
         self.pin_button.pack(fill='x')
@@ -217,7 +199,7 @@ class LinkedGuard:
 
         summary = ttk.Frame(rules, style='Banner.TFrame', padding=p(16))
         summary.pack(fill='x', pady=(0,p(16)))
-        self.lock_button = v.button(summary, '立即静默上锁', self.manual_lock, 'Lock', 'lock')
+        self.lock_button = v.button(summary, '立即上锁', self.manual_lock, 'Lock', 'lock')
         self.lock_button.pack(side='right', padx=(p(8),0))
         v.label(summary, image=v.icon('shield', ACCENT, 44, PAPER), bg=SOFT).pack(
             side='left', padx=(0,p(12)))
@@ -232,11 +214,11 @@ class LinkedGuard:
         tk.Frame(panel, bg=LINE, height=1).pack(side='bottom', fill='x', pady=(0,p(12)))
         self.selection_hint = v.label(actions, size=12, color=DIM, bg=PAPER)
         self.selection_hint.pack(side='left', padx=p(6))
-        self.unlock_button = v.button(actions, '解锁所选应用', self.unlock_selected, 'Normal', 'unlock')
+        self.unlock_button = v.button(actions, '解锁全部', self.unlock_all, 'Normal', 'unlock')
         self.unlock_button.pack(side='right')
         self.remove_button = v.button(actions, '移除', self.remove, 'Remove', 'remove')
         self.remove_button.pack(side='right', padx=(0,p(8)))
-        self.apps_list = StatusTable(panel, v, activate=self.unlock_selected)
+        self.apps_list = StatusTable(panel, v, activate=self.unlock_all)
         self.apps_list.bind('<<TreeviewSelect>>', self.refresh_buttons, add='+')
 
         header = ttk.Frame(events)
@@ -307,9 +289,9 @@ class LinkedGuard:
         selected=self.apps_list.selection()
         name=selected[0] if selected else None
         self.selection_hint.configure(text='已选择 1 个应用' if name else
-            '选择应用可解锁或移除' if self.guard.apps else '点击「添加应用」开始设置')
+            '选择应用后可移除' if self.guard.apps else '点击「添加应用」开始设置')
         self._enable(self.remove_button,name in self.guard.apps)
-        self._enable(self.unlock_button,name in self.guard.armed)
+        self._enable(self.unlock_button,bool(self.guard.armed))
         self._enable(self.lock_button,bool(self.guard.apps and self.guard.pin))
         self.pin_button.configure(text='更改 PIN' if self.guard.pin else '设置 PIN')
 
@@ -317,21 +299,17 @@ class LinkedGuard:
         if self.closing:
             return
         self._paint=False
-        online=self.last_zone is not None
-        color=GREEN if online else AMBER
-        self.connection.configure(text=' ZoneDeck 已连接' if online else ' 等待 ZoneDeck 连接',
-                                  image=self.view.icon('dot',color,12),fg=color)
         self.state.set(f'已上锁 {len(self.guard.armed)} / {len(self.guard.apps)}')
         if not self.guard.pin:
             self.state.set('先设置 PIN')
-            hint = '设置后即可在隐藏工作区时自动上锁。'
+            hint = '设置后即可隐藏并锁定应用。'
         elif not self.guard.apps:
             self.state.set('添加要保护的应用')
             hint = '从正在运行的程序中选择。'
-        elif online:
-            hint = '隐藏时自动上锁，再次打开时验证 PIN。'
+        elif self.guard.all_locked:
+            hint = '再次单击托盘图标，输入一次 PIN 恢复。'
         else:
-            hint = '等待连接时，也可以手动上锁。'
+            hint = '单击托盘图标或按快捷键隐藏并上锁。'
         self.instructions.configure(text=hint)
         self.apps_list.show_apps(self.guard,self.windows.running)
         self.refresh_buttons()
@@ -341,37 +319,44 @@ class LinkedGuard:
             self.filter_events(self.result_filter, reset=False)
         if not self.guard.pin:
             msg='请先设置 PIN，再使用静默上锁。'
-        elif not online:
-            msg='未连接 ZoneDeck。已上锁的应用仍受保护。'
         elif not self.guard.apps:
             msg='打开要保护的程序，然后选择「添加应用」。'
         elif self.book.index('current')==1:
             msg='记录仅保存在本机，不含 PIN 或窗口标题。'
         else:
-            msg='按 ZoneDeck 隐藏热键或双击鼠标中键即可上锁。'
-        self.status.set(' '+(self.warning or msg))
-        tone=RED if self.warning else DIM
+            shortcut = f'快捷键 {self.active_key}。' if self.active_key!=HOTKEYS[-1] else ''
+            msg=shortcut+'双击托盘图标打开设置。'
+        alert='有窗口未能隐藏，请检查应用权限。' if self.hide_warning else self.warning or self.key_warning
+        self.status.set(' '+(alert or msg))
+        tone=RED if alert else DIM
         self.status_label.configure(fg=tone,image=self.view.icon('info',tone,16))
 
     def setup_tray(self):
-        if not wg.pystray:
-            self.warning='托盘组件不可用，请保持窗口打开。'
-            return
-        menu=wg.pystray.Menu
-        item=wg.pystray.MenuItem
-        self.tray=wg.pystray.Icon('WindowGuardZD',wg.tray_image(),TITLE,menu(
-            item('打开联动版',lambda:self.jobs.put('show'),default=True),
-            item('立即静默上锁',lambda:self.jobs.put('lock')),
-            item('触发记录',lambda:self.jobs.put('history')),
-            item('退出',lambda:self.jobs.put('exit'))))
-        def run():
-            try:
-                self.tray.run()
-            except Exception:
-                self.jobs.put('no_tray')
-        threading.Thread(target=run,daemon=True,name='GuardTray').start()
+        self.tray=DesktopControls(wg.tray_image(), self.jobs, self.hotkey_name)
+        self.tray_thread=threading.Thread(target=self.tray.run,daemon=True,name='GuardTray')
+        self.tray_thread.start()
+
+    def change_hotkey(self,event=None):
+        if self.tray:
+            self.hotkey_box.configure(state='disabled')
+            self.tray.change_hotkey(self.hotkey_var.get())
+
+    def hotkey_result(self,name,ok):
+        if ok:
+            self.active_key=name
+            self.key_warning=''
+            if name!=self.hotkey_name and self.save_cfg(hotkey=name):
+                self.hotkey_name=name
+        else:
+            self.key_warning=f'{name} 注册失败，可能已被占用。请改选快捷键。'
+            self.show()
+        self.hotkey_var.set(self.active_key)
+        self.hotkey_box.configure(state='readonly' if self.tray else 'disabled')
+        self._paint=True
 
     def show(self):
+        if self.closing:
+            return
         self.root.deiconify()
         self.root.lift()
         self.refresh()
@@ -387,32 +372,47 @@ class LinkedGuard:
         os.startfile(self.history.folder)
 
     def _dispatch(self,job):
+        if self.closing:
+            return
         if job=='no_tray':
             self.tray=None
+            self.active_key=HOTKEYS[-1]
+            self.hotkey_var.set(self.active_key)
+            self.hotkey_box.configure(state='disabled')
             self.warning='托盘暂不可用，已显示主界面。'
             self.show()
+        elif isinstance(job, tuple) and job[0]=='hotkey':
+            self.hotkey_result(*job[1:])
         elif isinstance(job, tuple) and job[0]=='icon':
             _, name, path, image = job
             if any(a['name']==name and a.get('path')==path for a in self.cfg['protected_apps']):
                 self.view.set_app_icon(name, image)
-                if self.prompt is not None and name == self.current:
-                    self.prompt_icon.configure(image=self.view.app_icon(name, 48))
                 self._paint = True
         elif job=='show':
+            self.book.select(0)
             self.show()
         elif job=='history':
             self.book.select(1)
             self.show()
-        elif job=='lock':
-            self.manual_lock()
-        elif job=='exit':
+        elif job=='toggle' and not self._busy:
+            if self.guard.all_locked:
+                self.unlock_all()
+            else:
+                self.manual_lock()
+        elif job=='exit' and not self._busy:
             self.exit_checked()
 
     def manual_lock(self):
+        if not self.guard.pin or not self.guard.apps:
+            self.book.select(0)
+            self.show()
+            return
+        self.windows.rescan()
         self.windows.snapshot()
+        self.hide_warning=False
         self.guard.lock()
         self.update_prompt()
-        if self.guard.pin and self.tray:
+        if self.tray and self.tray.visible and not self.hide_warning:
             self.hide_main()
 
     def tick(self):
@@ -421,22 +421,12 @@ class LinkedGuard:
         try:
             if not self.jobs.empty():
                 self.root.after_idle(self._dispatch,self.jobs.get_nowait())
-            snapshots=self.watcher.drain()
             scan_due=monotonic()-self._last_scan>=.13
-            if snapshots or scan_due or self.windows.events:
+            if scan_due or self.windows.events:
                 self._last_scan=monotonic()
                 visible=self.windows.snapshot()
                 for name in self.windows.hide_failures:
                     self.record(name,'窗口保护','遮挡失败')
-                for state in snapshots:
-                    self.last_zone=state
-                    self._paint=True
-                    rising=state and state['hidden'] and not self.guard._last_hidden
-                    self.guard.zone(state,self.windows.early_requests() if rising else None)
-                    if rising:
-                        visible={}
-                        if self.tray and self.guard.pin:
-                            self.hide_main()
                 if self.last_running!=self.windows.running:
                     for app in self.last_running-self.windows.running:
                         if app in self.guard.apps:
@@ -448,8 +438,8 @@ class LinkedGuard:
             self.update_prompt()
             if self._paint and self.root.state()=='normal':
                 self.refresh()
-        except (OSError,ValueError,tk.TclError,RuntimeError,KeyError) as error:
-            self.warning='监控异常，请检查联动状态。'
+        except (OSError,ValueError,tk.TclError,RuntimeError,KeyError):
+            self.warning='监控异常，请检查窗口保护状态。'
             self.status.set(self.warning)
             if not getattr(self,'_reported_error',False):
                 self.record('系统','运行状态','监控异常')
@@ -463,14 +453,20 @@ class LinkedGuard:
             self.pin_entry.delete(0,'end')
             self.prompt.destroy()
         self.current=self.prompt=self.pin_entry=None
+        self.prompt_scope=frozenset()
+
+    def _scope_changed(self):
+        return (self.epoch!=self.guard.revision or
+                self.prompt_scope!=self.guard.armed)
 
     def update_prompt(self):
         target=self.guard.pending[0] if self.guard.pending else None
-        if self.current!=target or self.epoch!=self.guard.revision:
+        if self.current!=target or (self.prompt is not None and self._scope_changed()):
             self._close_prompt()
-            self.epoch=self.guard.revision
         if target is not None and self.prompt is None and not self._busy:
             self.current=target
+            self.epoch=self.guard.revision
+            self.prompt_scope=frozenset(self.guard.armed)
             w=self.prompt=wg.new_window(self.root)
             w.title('验证身份 · Window Guard')
             w.resizable(False,False)
@@ -481,15 +477,13 @@ class LinkedGuard:
             w.configure(bg=PAPER)
             frame = ttk.Frame(w, style='Paper.TFrame', padding=(p(28),p(24),p(28),p(18)))
             frame.pack(fill='both', expand=True)
-            self.prompt_icon = v.label(frame, image=v.app_icon(target, 48), bg=PAPER)
-            self.prompt_icon.pack()
-            v.label(frame, target, 19, INK, True, PAPER, wraplength=p(334),
-                    justify='center').pack(pady=(p(12),p(6)))
-            v.label(frame, '输入 Window Guard PIN 以解锁此应用', 13, DIM, bg=PAPER).pack()
+            v.label(frame, image=v.icon('shield', ACCENT, 48, SOFT), bg=PAPER).pack()
+            v.label(frame, '解锁全部应用', 19, INK, True, PAPER).pack(pady=(p(12),p(6)))
+            v.label(frame, f'输入一次 PIN，解锁 {len(self.prompt_scope)} 个应用。', 13, DIM, bg=PAPER).pack()
             self.pin_entry = ttk.Entry(frame, style='Guard.TEntry', show='●',
                                        font=v.font(18), justify='center')
             self.pin_entry.pack(fill='x', pady=(p(18),p(8)))
-            self.auth_text = tk.StringVar(value='只解锁当前应用。')
+            self.auth_text = tk.StringVar(value='仅恢复由 Window Guard 隐藏的窗口。')
             self.auth_label = v.label(frame, textvariable=self.auth_text, size=13, color=DIM,
                                       bg=PAPER, wraplength=p(332), justify='center', anchor='center')
             self.auth_label.pack(fill='x')
@@ -499,7 +493,7 @@ class LinkedGuard:
             actions.columnconfigure((0,1), weight=1, uniform='action')
             self.cancel_button = v.button(actions, '取消', self.dismiss, 'Outline')
             self.cancel_button.grid(row=0, column=0, sticky='ew', padx=(0,p(6)))
-            self.confirm = v.button(actions, '解锁', self.submit, 'Main', 'unlock')
+            self.confirm = v.button(actions, '解锁全部', self.submit, 'Main', 'unlock')
             self.confirm.grid(row=0, column=1, sticky='ew', padx=(p(6),0))
             w.bind('<Return>',lambda e:self.submit())
             w.bind('<Escape>',lambda e:self.dismiss())
@@ -520,27 +514,32 @@ class LinkedGuard:
     def submit(self):
         if not self.current or self.guard.until>monotonic():
             return
+        if self._scope_changed() or self.guard.pending[:1]!=[self.current]:
+            self.update_prompt()
+            return
         code=self.pin_entry.get()
         self.pin_entry.delete(0,'end')
-        result=self.guard.verify(self.current,code)
-        if result!='成功':
+        if self.guard.verify(self.current,code)=='成功':
+            self.hide_warning=False
+        else:
             self.auth_label.configure(fg=RED)
             self.auth_text.set('PIN 不正确，应用仍处于锁定状态。')
             self.pin_entry.focus_set()
         self.update_prompt()
 
     def dismiss(self):
-        if self.current:
-            self.guard.cancel(self.current)
+        self.guard.cancel()
         self.update_prompt()
 
-    def unlock_selected(self):
-        selection=self.apps_list.selection()
-        if selection and selection[0] in self.guard.armed:
-            self.guard.request(selection[0],manual=True)
+    def unlock_all(self):
+        target=next((app for app in self.guard.apps if app in self.guard.armed),None)
+        if target is not None:
+            self.guard.request(target,manual=True)
             self.update_prompt()
-        else:
-            self.status.set('请先选中一个已上锁的应用。')
+            if self.prompt is not None:
+                self.prompt.deiconify()
+                self.prompt.lift()
+                self.pin_entry.focus_set()
 
     def authorize(self):
         if not self.guard.pin:
@@ -588,9 +587,7 @@ class LinkedGuard:
         pin=wg.make_pin(first)
         if self.save_cfg(pin=pin):
             self.guard.pin=pin
-            self.status.set('已更新本地联动版 PIN。')
-            if self.last_zone and self.last_zone['hidden']:
-                self.manual_lock()
+            self.status.set('已更新 Window Guard PIN。')
 
     def ask_pin(self,title,description):
         """Keep management prompts modal, like the standard Tk password dialog."""
@@ -647,7 +644,7 @@ class LinkedGuard:
             self.guard.apps.append(name)
             self._request_icons([dict(name=name,path=path)])
             self.windows.configure(self.cfg['protected_apps'])
-            if self.guard.armed or self.last_zone and self.last_zone['hidden']:
+            if self.guard.armed:
                 self.windows.snapshot()
                 self.guard.lock([name])
 
@@ -678,34 +675,27 @@ class LinkedGuard:
         self.root.after_cancel(self.timer)
         self._close_prompt()
         self.windows.close()
-        self.watcher.close()
         for app,refs in self.guard.held.items():
             for ref in refs:
                 self.windows.restore(app,ref)
         if self.tray:
             self.tray.stop()
+            self.tray_thread.join(timeout=1)
         self.root.destroy()
 
 
 
 class Instance:
-    """A second start asks the existing process to show its dashboard."""
+    """Share the legacy instance ID so two versions cannot write one profile."""
     def __init__(self,name=r'Local\WindowGuardZD.v1.Show'):
         k=wg.kernel32
         k.CreateEventW.argtypes=[ct.c_void_p,wt.BOOL,wt.BOOL,wt.LPCWSTR]
         k.CreateEventW.restype=wt.HANDLE
-        k.SetEvent.argtypes=[wt.HANDLE]
-        k.WaitForSingleObject.argtypes=[wt.HANDLE,wt.DWORD]
         ct.set_last_error(0)
         self.handle=k.CreateEventW(None,False,False,name)
         if not self.handle:
             raise ct.WinError(ct.get_last_error())
         self.primary=ct.get_last_error()!=183
-        if not self.primary:
-            k.SetEvent(self.handle)
-
-    def wake(self):
-        return wg.kernel32.WaitForSingleObject(self.handle,0)==0
 
     def __enter__(self):
         return self
@@ -715,63 +705,38 @@ class Instance:
 
 
 def main():
-    folder=wg.program_dir()/'data'
-    if '--prepare' in sys.argv:
-        try:
-            return prepare(folder)
-        except (ValueError,TypeError,OSError,KeyError):
-            return 11
+    if sys.argv[1:] not in ([], ['--check'], ['--tray']):
+        return 2
     if '--check' in sys.argv:
         # Read-only installation check. Neither loading nor saving a real profile is needed.
         if (not wg.pystray or not wg.tray_image() or not icons_ready()
                 or not wg.resource_path('assets/window_guard.ico').is_file()):
             return 2
-        if '--require-zone' in sys.argv and not any(read_status(300) for _ in range(3)):
-            return 3
         return 0
     with Instance() as instance:
         if not instance.primary:
             return 0
+        folder=wg.program_dir()/'data'
         try:
             ct.windll.shcore.SetProcessDpiAwareness(1)
         except (AttributeError,OSError):
             pass
-        ct.windll.shell32.SetCurrentProcessExplicitAppUserModelID('WindowGuard.ZoneDeck.Local')
+        ct.windll.shell32.SetCurrentProcessExplicitAppUserModelID('WindowGuard.Standalone')
         root=tk.Tk()
         root.withdraw()
-        if any(p['name'].casefold()=='windowguard.exe' for p in wg.processes().values()):
-            messagebox.showwarning(TITLE,'官方版 Window Guard 正在运行。请先从它的托盘菜单退出，再启动联动版。',parent=root)
+        if any(pid!=os.getpid() and p['name'].casefold() in ('windowguard.exe','windowguardzd.exe')
+               for pid,p in wg.processes().items()):
+            messagebox.showwarning(TITLE,'另一个版本的 Window Guard 正在运行。请先从它的托盘菜单退出。',parent=root)
             root.destroy()
             return 4
         try:
             cfg=load_local(folder,wg.CONFIG_FILE)
-            ui=LinkedGuard(root,folder,cfg,ZoneWatcher(),DesktopWindows(cfg['protected_apps']))
-            if '--handoff' in sys.argv and not ui.guard.armed:
-                live=read_status(250)
-                if live and live['hidden']:
-                    ui.guard._last_hidden=True
+            ui=StandaloneGuard(root,folder,cfg,DesktopWindows(cfg['protected_apps']))
         except (ValueError,OSError,KeyError,TypeError,tk.TclError):
             messagebox.showerror(TITLE,'无法读取或保存本地配置，请检查数据目录和应用配置。未覆盖损坏的文件。',parent=root)
             root.destroy()
             return 5
-        def wake():
-            if not ui.closing:
-                if instance.wake():
-                    ui.show()
-                root.after(400,wake)
-        # Keep a small, non-sensitive readiness indicator for the local installation check.
-        def ready():
-            if not ui.closing and ui.last_zone is not None and ui.tray and ui.tray.visible:
-                try:
-                    save_json(folder/'ready.json',dict(pid=os.getpid(),connected=True,apps=len(ui.guard.apps),
-                                                      configured=bool(ui.guard.pin),armed=len(ui.guard.armed)))
-                except OSError:
-                    ui.warning='无法写入启动状态，请检查目录权限。'
-            elif not ui.closing:
-                root.after(600,ready)
-        root.after(400,ready)
-        root.after(400,wake)
-        if '--tray' not in sys.argv or not ui.tray or not ui.guard.pin:
+        if '--tray' not in sys.argv or not ui.tray or not ui.guard.pin or not ui.guard.apps:
             ui.show()
         root.mainloop()
         return 0

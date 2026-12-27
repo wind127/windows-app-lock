@@ -12,8 +12,12 @@ ready.json
 
 # Python, local tooling and distribution files
 /WindowGuardZD/
+/WindowGuard/
 /ZoneDeck/
 /.deploy-*/
+/one-click/.deploy-*/
+/one-click/WindowGuard/
+/one-click/portable.txt
 __pycache__/
 *.py[cod]
 .venv/
@@ -24,7 +28,7 @@ venv/
 build/
 dist/
 *.spec
-!WindowGuardZD.spec
+!WindowGuard.spec
 *.exe
 *.zip
 *.7z

@@ -17,38 +17,28 @@ class Protection:
         self.pending = []
         self.held = defaultdict(set)
         self._failed = defaultdict(set)
-        self._last_hidden = False
         self._failures = 0
         self.until = 0.0
         self.once_protected = set()
         self.revision = 0
 
-    def zone(self, status, attempts=None):
-        # Losing the pipe, or ZoneDeck reporting "shown", never authorizes access.
-        if status is None:
-            return
-        rising = status['hidden'] and not self._last_hidden
-        self._last_hidden = status['hidden']
-        if rising:
-            self.lock(attempts=attempts)
+    @property
+    def all_locked(self):
+        return bool(self.apps) and self.armed == set(self.apps)
 
-    def lock(self, apps=None, attempts=None):
+    def lock(self, apps=None):
         if not self.pin:
             self.record('全部应用', '离席保护', '未设置密码')
             return
         targets = list(self.apps if apps is None else apps)
         self.revision += 1
+        self.cancel()
         for app in targets:
-            if app in self.pending:
-                self.cancel(app)
             self.armed.add(app)
             self.once_protected.add(app)
             self.record(app, '离席保护', '已静默上锁')
             self._cover(app, set(self.windows.visible.get(app, ())))
         self.persist(self.armed)
-        for app in targets:
-            if attempts and attempts.get(app):
-                self.request(app)
 
     def _cover(self, app, visible):
         failed = self._failed[app]
@@ -61,12 +51,12 @@ class Protection:
                 failed.add(ref)
                 self.record(app, '窗口保护', '遮挡失败')
 
-    def observe(self, app, visible, attempt=False):
+    def observe(self, app, visible):
         if app not in self.armed:
             return
         new = visible.difference(self._failed[app])
         self._cover(app, visible)
-        if attempt or new:
+        if new:
             self.request(app)
 
     def request(self, app, manual=False):
@@ -74,10 +64,10 @@ class Protection:
             self.pending.append(app)
             self.record(app, '手动解锁' if manual else '窗口唤回', '待验证')
 
-    def cancel(self, app):
-        if app in self.pending:
-            self.pending.remove(app)
-            self.record(app, '身份验证', '已取消')
+    def cancel(self):
+        if self.pending:
+            self.pending.clear()
+            self.record('全部应用', '身份验证', '已取消')
 
     def authenticate(self, app, secret, now=None):
         now = monotonic() if now is None else now
@@ -99,22 +89,28 @@ class Protection:
     def verify(self, app, secret, now=None):
         if app not in self.armed or app not in self.pending:
             return '无待验证请求'
-        result = self.authenticate(app, secret, now)
+        result = self.authenticate('全部应用', secret, now)
         if result == '成功':
-            self.release(app)
+            self._release(set(self.armed))
         return result
 
     def release(self, app):
-        if app in self.pending:
-            self.pending.remove(app)
-        self.armed.discard(app)
-        self._failed.pop(app, None)
+        self._release({app})
+
+    def _release(self, targets):
+        # Commit the whole decision before restoring any windows. Restores can
+        # produce new visibility events, which must not requeue another prompt.
+        self.pending[:] = [app for app in self.pending if app not in targets]
+        self.armed.difference_update(targets)
         self.persist(self.armed)
-        for ref in self.held.pop(app, ()):
-            self.windows.restore(app, ref)
+        for app in sorted(targets):
+            self._failed.pop(app, None)
+            for ref in self.held.pop(app, ()):
+                self.windows.restore(app, ref)
 
     def closed(self, app):
-        self.cancel(app)
+        if app in self.pending:
+            self.pending.remove(app)
         self.held.pop(app, None)
         self._failed.pop(app, None)
         if self.pin and app in self.once_protected and app not in self.armed:
