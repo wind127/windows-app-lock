@@ -8,20 +8,20 @@
 | --- | --- | --- |
 | [![演示程序仍在运行，已静默上锁](docs/demo/silent-lock.png)](docs/demo/silent-lock.png) | [![演示程序唤回时弹出 PIN 框](docs/demo/pin-prompt.png)](docs/demo/pin-prompt.png) | [![记录依次包含失败、取消和重试成功](docs/demo/activity.png)](docs/demo/activity.png) |
 
-以上为 v1.1.0 简体中文浅色界面的真实截图，点击可放大。演示在隔离的 Windows 桌面上进行，使用测试数据并模拟 ZoneDeck 事件。
+以上为 v1.2.0 简体中文浅色界面的真实截图，点击可放大。演示在隔离的 Windows 桌面上进行，使用测试数据并模拟 ZoneDeck 事件。
 
 ## 快速开始
 
 ```text
-请按 https://github.com/wind127/window-guard-zonedeck 的快速开始下载 v1.1.0 Windows 便携包和校验文件，在个人目录校验后解压，运行只读自检并报告退出码，保持当前窗口不变，无需询问我的 PIN。
+请按 https://github.com/wind127/window-guard-zonedeck 的快速开始下载 v1.2.0 Windows 便携包和校验文件，在个人目录校验后解压，运行只读自检并报告退出码，保持当前窗口不变，无需询问我的 PIN。
 ```
 
 使用 **Windows 10 或 11 x64**。单独启动 [ZoneDeck 4.0.0](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0)，配置一个能正常隐藏的工作区。启动联动版前先退出原版 Window Guard。请选择仅自己可写、未开启云同步的个人目录。首次启动会从现有 Window Guard 配置复制应用列表和 PIN 验证信息。如果没有原版配置，列表为空，需要自己设置 PIN。
 
-将 [v1.1.0 Windows x64 便携包](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.1.0/WindowGuardZD-1.1.0-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.1.0/SHA256SUMS.txt) 下载到同一个空目录。无需另装 Python。此版本未签名，Windows 可能提示未知发布者。在该目录打开 PowerShell，校验、解压并自检。
+将 [v1.2.0 Windows x64 便携包](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.2.0/WindowGuardZD-1.2.0-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.2.0/SHA256SUMS.txt) 下载到同一个空目录。无需另装 Python。此版本未签名，Windows 可能提示未知发布者。在该目录打开 PowerShell，校验、解压并自检。
 
 ```powershell
-$zip = "WindowGuardZD-1.1.0-windows-x64.zip"
+$zip = "WindowGuardZD-1.2.0-windows-x64.zip"
 $expected = (Get-Content .\SHA256SUMS.txt -First 1).Split(" ")[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw "SHA-256 mismatch" }
 if (Test-Path .\WindowGuardZD) { throw "Choose an empty directory" }
@@ -32,12 +32,14 @@ $exe = (Resolve-Path .\WindowGuardZD\WindowGuardZD.exe).Path
 
 **0** 表示托盘组件就绪且已连接 ZoneDeck，**2** 表示资源缺失，**3** 表示 ZoneDeck 未响应。自检不会打开窗口或读取用户配置。双击解压目录中的 `WindowGuardZD.exe` 启动，请保留旁边的 `_internal` 目录。
 
+**升级联动版时**，请在自检通过后退出旧版，备份整个 `data/` 目录。首次启动新版前，把 `data/` 复制到新版 `WindowGuardZD.exe` 旁边，即可保留 PIN、应用列表和触发记录。
+
 ### 用无敏感内容的窗口试一次
 
-1. 确认界面显示 **ZoneDeck 已连接**。若尚未设置 PIN，点 **设置 PIN**，输入 4 至 12 位数字。设置后按钮变为 **更改 PIN**。打开测试应用，进入 **保护应用** → **添加应用**，选择该应用的窗口。
-2. 按配置好的 ZoneDeck 隐藏热键，或在已启用时双击鼠标中键。保护列表中的所有应用都会静默上锁。也可以直接点 **立即静默上锁**。
+1. 确认界面显示 **ZoneDeck 已连接**。若尚未设置 PIN，点 **设置 PIN**，输入 4 至 12 位数字。设置后按钮变为 **更改 PIN**。打开测试应用，在左侧选择 **保护应用**，点 **添加应用**，选中测试窗口。列表优先显示本机程序的图标，读取不到时使用内置的 Microsoft Fluent 图标。
+2. 按配置好的 ZoneDeck 隐藏热键，或在已启用时双击鼠标中键。保护列表中的所有应用都会静默上锁，可查看 **已上锁** 的应用数量。也可以直接点 **立即静默上锁**。
 3. 重新显示测试窗口，取消验证后，窗口应继续隐藏。再次打开并输入正确的 PIN，只有这个应用会解锁。输错时验证框会提示错误，连续输错 3 次会暂停验证 15 秒。
-4. 从主界面或托盘打开 **触发记录**，查看时间、程序文件名、事件和结果。点 **收起到托盘** 后保护继续生效，点 **退出** 才会结束运行。
+4. 从左侧导航或托盘打开 **触发记录**，查看时间、程序文件名、事件和结果。选 **失败** 可查找输错 PIN 的记录，选 **全部** 可回到完整列表。点 **收起到托盘** 后保护继续生效，点 **退出** 才会结束运行。
 
 ## 哪些操作会触发验证？
 
@@ -51,7 +53,9 @@ $exe = (Resolve-Path .\WindowGuardZD\WindowGuardZD.exe).Path
 
 ## 本机数据和使用边界
 
-界面显示最近 30 个本地自然日内的最新 200 条记录。每日文件保存在 `data/history/guard-history-YYYY-MM-DD.jsonl`，旧文件继续保留。日志不记录 PIN、窗口标题、截图或输入内容。**整个 `data/` 目录都是私有数据**，其中 `config.json` 包含 PIN 验证信息和程序路径。请勿随问题反馈或分发包上传。
+**触发记录** 只在最近 30 个本地自然日内的最新 200 条记录中筛选。**全部** 包含上锁、窗口唤回等事件。选择 **成功**、**失败** 或 **已取消** 可以单独查看相应的验证结果。要查看完整记录，点 **打开日志目录**。每日文件保存在 `data/history/guard-history-YYYY-MM-DD.jsonl`，旧文件继续保留。
+
+日志不记录 PIN、窗口标题、截图或输入内容。**整个 `data/` 目录都是私有数据**，其中 `config.json` 包含 PIN 验证信息和程序路径。请勿随问题反馈或分发包上传。
 
 本工具适合短暂离席防窥。窗口可能短暂闪现，应用自行弹窗也可能被记为唤回，记录无法确认操作者身份。ZoneDeck 连接中断时已上锁的应用继续受保护，新的隐藏操作可能漏检。管理员权限的窗口可能无法隐藏。具备本机权限的人可以结束程序或修改文件。处理机密内容时，请用 **Win + L** 锁屏。
 

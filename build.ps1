@@ -12,7 +12,7 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 $env:PYTHONUTF8='1'
 $null=New-Item -ItemType Directory -Path $env:TEMP -Force
 if (Test-Path -LiteralPath "$BuildRoot\dist\WindowGuardZD"){throw 'Choose a fresh build directory.'}
-& $Python -B -m unittest test_guard_history test_zone_status test_protection test_runtime
+& $Python -B -m unittest test_guard_history test_zone_status test_protection test_runtime test_app_icons
 if ($LASTEXITCODE) {throw 'Unit test failure'}
 & $Python -B -X utf8 -c "import sys,os; from test_desktop import run_isolated; r=run_isolated([sys.executable,'-B','test_isolated_ui.py'],os.environ.copy()); print(r.stdout,r.stderr); sys.exit(r.returncode)"
 if ($LASTEXITCODE) {throw 'Isolated GUI test failure'}

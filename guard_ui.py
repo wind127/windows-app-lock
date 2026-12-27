@@ -2,39 +2,40 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 import tkinter as tk
 from tkinter import font as tkfont, ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
-INK = '#182A34'
-DIM = '#506371'
-MUTED = '#60717E'
-BG = '#F4F7F9'
-PAPER = '#FFFFFF'
-LINE = '#DCE4E9'
-ACCENT = '#006C60'
-GREEN = '#086853'
-SOFT = '#DDF5EE'
-BLUE = '#2459A5'
-RED = '#AD302B'
-AMBER = '#895005'
+# Neutral surfaces, text, brand and feedback colors shared by all windows.
+INK, DIM, MUTED = '#182529', '#4D6067', '#63757D'
+BG, PAPER, LINE = '#F7F9FA', '#FFFFFF', '#DEE5E8'
+RAIL, SELECTED = '#EFF3F5', '#D5EDE9'
+ACCENT, GREEN, SOFT = '#006D62', '#075F51', '#E2F5F0'
+BLUE, RED, AMBER = '#235AA0', '#AC2926', '#855009'
 UI = 'Microsoft YaHei UI'
+ICONS = Path(__file__).resolve().parent / 'assets' / 'fluent'
+GLYPHS = ('shield lock unlock key remove plus tray folder clock window info check '
+          'error apps dismiss search power mail notes browser').split()
+FALLBACKS = (
+    (('browser', 'edge', 'chrome', 'firefox'), 'browser', '#205AAD', '#E5F0FF'),
+    (('mail', 'outlook'), 'mail', '#6B4AA9', '#F0EAFE'),
+    (('notes', 'notepad', 'writer'), 'notes', '#94600A', '#FFF2CF'),
+)
 
-# Single-stroke icons, drawn on a 24-unit grid. No font or network dependency.
-PATHS = {
-    'shield': [[(12,2),(21,5),(21,11),(20,15),(17,19),(12,22),(7,19),(4,15),(3,11),(3,5),(12,2)],
-               [(8,11),(11,14),(16,9)]],
-    'plus': [[(5,12),(19,12)],[(12,5),(12,19)]],
-    'tray': [[(3,13),(3,20),(21,20),(21,13)],[(12,3),(12,15)],[(7,10),(12,15),(17,10)]],
-    'remove': [[(3,6),(21,6)],[(6,6),(7,21),(17,21),(18,6)],[(9,6),(9,3),(15,3),(15,6)],
-               [(10,10),(10,17)],[(14,10),(14,17)]],
-    'folder': [[(2,6),(2,19),(22,19),(22,7),(12,7),(10,4),(2,4),(2,8)],[(2,10),(22,10)]],
-    'clock': [[(12,6),(12,12),(16,14)]],
-    'window': [[(3,4),(21,4),(21,20),(3,20),(3,4)],[(3,9),(21,9)],[(9,9),(9,20)]],
-    'key': [[(10,14),(19,5),(22,8),(20,10),(18,8)],[(16,8),(19,11)]],
-    'info': [[(12,11),(12,16)]],
-}
+
+def icons_ready():
+    """Check the bundled resources without initializing Tk or touching the profile."""
+    try:
+        for name in GLYPHS:
+            with Image.open(ICONS / (name + '.png')) as im:
+                if im.size != (96, 96) or 'A' not in im.getbands():
+                    return False
+                im.verify()
+    except (OSError, SyntaxError, ValueError):
+        return False
+    return True
 
 
 class Theme:
@@ -46,6 +47,7 @@ class Theme:
         self.style = ttk.Style(root)
         self.style.theme_use('clam')
         self._images = {}
+        self._apps = {}
         self._fonts = {}
         self._elements = set()
         self.configure()
@@ -69,49 +71,55 @@ class Theme:
                 im.resize((size, size), Image.Resampling.LANCZOS), master=self.root)
         return self._images[key]
 
-    def icon(self, name, color=INK, size=16, tile=None):
-        def draw(d, span):
-            inset = span*.17 if tile else 0
-            k = (span-inset*2)/24
-            value = lambda v: round(inset + k*v)
-            stroke = max(3, round(k*1.9))
-            if tile:
-                d.rounded_rectangle((0,0,span-1,span-1), radius=span*.28, fill=tile)
-            def box(*coords):
-                return tuple(map(value, coords))
-            if name in ('lock','unlock'):
-                d.rounded_rectangle(box(4,10,20,21),radius=k*2,outline=color,width=stroke)
-                d.arc(box(7,2,17,14), 180, 360, fill=color, width=stroke)
-                for x in ([8] if name == 'unlock' else [8,16]):
-                    d.line(box(x,7,x,10), fill=color, width=stroke)
-                d.line(box(12,14,12,17), fill=color, width=stroke)
-            if name in ('clock','info'):
-                d.ellipse(box(2,2,22,22), outline=color, width=stroke)
-            if name=='info':
-                d.ellipse(box(10.8,6.5,13.2,8.9),fill=color)
-            if name=='key':
-                d.ellipse(box(2,12,12,22), outline=color,width=stroke)
-            if name=='dot':
-                d.ellipse(box(4,4,20,20),fill=color)
-            for points in PATHS.get(name, []):
-                d.line([(value(x),value(y)) for x,y in points],fill=color,width=stroke,joint='curve')
-        return self.image(('icon',name,color,size,tile), self.px(size), draw)
+    def icon(self, name, color=INK, size=16, tile=None, gap=0):
+        key = ('icon', name, color, size, tile, gap)
+        if key in self._images:
+            return self._images[key]
+        span = self.px(size)
+        if name == 'dot':
+            return self.image(key, span, lambda d, w: d.ellipse(
+                (w*.16, w*.16, w*.84, w*.84), fill=color))
+        canvas = Image.new('RGBA', (span + self.px(gap), span))
+        glyph = span
+        if tile:
+            layer = Image.new('RGBA', (span*4, span*4))
+            ImageDraw.Draw(layer).rounded_rectangle((0, 0, span*4-1, span*4-1),
+                                                     radius=span, fill=tile)
+            canvas.paste(layer.resize((span, span), Image.Resampling.LANCZOS))
+            glyph = round(span * .65)
+        offset = (span - glyph) // 2
+        with Image.open(ICONS / (name + '.png')) as source:
+            alpha = source.getchannel('A').resize((glyph, glyph), Image.Resampling.LANCZOS)
+        canvas.paste(color, (offset, offset, offset+glyph, offset+glyph), alpha)
+        self._images[key] = ImageTk.PhotoImage(canvas, master=self.root)
+        return self._images[key]
 
-    def patch(self, fill, edge=None, radius=7, weight=1, underline=False, background=PAPER):
-        # Tk expands the centre of the image without stretching its corners.
+    def set_app_icon(self, name, image):
+        self._apps[name] = {
+            size: ImageTk.PhotoImage(image.resize((self.px(size),)*2, Image.Resampling.LANCZOS),
+                                     master=self.root)
+            for size in (32, 48)
+        }
+
+    def forget_app(self, name):
+        self._apps.pop(name, None)
+
+    def app_icon(self, name, size=32):
+        if name in self._apps:
+            return self._apps[name][size]
+        for terms, icon, color, bg in FALLBACKS:
+            if any(term in name.casefold() for term in terms):
+                return self.icon(icon, color, size, bg)
+        return self.icon('window', ACCENT, size, SOFT)
+
+    def patch(self, fill, edge=None, radius=6, weight=1, background=PAPER):
         def draw(d, span):
-            if fill is None:
-                return
-            if underline:
-                h = self.px(3)*4
-                d.rounded_rectangle((0,span-h,span-1,span-1),h//2,fill=fill)
-            else:
-                d.rounded_rectangle((0,0,span-1,span-1), radius=self.px(radius)*4,
-                    fill=fill,outline=edge,width=self.px(weight)*4)
-        # Tk tiles each nine-slice centre. A roomy opaque tile avoids thousands
-        # of Windows alpha blends during a resize or a PIN field repaint.
-        return self.image(('patch',fill,edge,radius,weight,underline,background),
-                          2*self.px(radius+2)+96,draw,background)
+            d.rounded_rectangle((0, 0, span-1, span-1), radius=self.px(radius)*4,
+                                fill=fill, outline=edge, width=self.px(weight)*4)
+        # A roomy opaque centre avoids thousands of Windows alpha blends
+        # when Tk tiles a large nine-slice element.
+        return self.image(('patch', fill, edge, radius, weight, background),
+                          2*self.px(radius+2)+96, draw, background)
 
     def surface(self, name, normal, states=(), radius=7):
         element = 'WG.' + name
@@ -119,7 +127,8 @@ class Theme:
             if element not in self.style.element_names():
                 self.style.element_create(element,'image',normal,*states,
                                           border=self.px(radius+1),sticky='nsew',
-                                          width=1,height=1,padding=0)
+                                          width=self.px(9) if name in ('trough','thumb') else 1,
+                                          height=self.px(24) if name=='thumb' else 1,padding=0)
             self._elements.add(element)
         return element
 
@@ -130,56 +139,67 @@ class Theme:
         panel=self.surface('panel',self.patch(PAPER,LINE,11,background=BG),radius=11)
         st.layout('Panel.TFrame',[(panel,dict(sticky='nsew'))])
         st.configure('Panel.TFrame',background=BG)
+        st.configure('Rail.TFrame', background=RAIL)
+        st.configure('Mint.TFrame', background=SOFT)
+        banner = self.surface('banner', self.patch(SOFT, radius=10, background=BG), radius=10)
+        st.layout('Banner.TFrame', [(banner, dict(sticky='nsew'))])
+        st.configure('Banner.TFrame', background=BG)
+        # Fill, border, hover, pressed, text, surrounding surface.
         types = {
-            'Primary':(ACCENT,ACCENT,'#00584F','#074C44',PAPER),
-            'Main':(ACCENT,ACCENT,'#00584F','#074C44',PAPER),
-            'Normal':(PAPER,'#CDD8DE','#F1F7F8','#E5EFF1',INK),
-            'Quiet':(BG,BG,'#E5ECEF','#DDE7EB',DIM),
-            'Accent':('#E1F4F0','#E1F4F0','#D0EDE7','#BFE8E0',ACCENT),
-            'Remove':(PAPER,LINE,'#FDEDEB','#F9DBD8',RED),
+            'Primary': (ACCENT, ACCENT, '#00584F', '#074C44', PAPER, PAPER),
+            'Main': (ACCENT, ACCENT, '#00584F', '#074C44', PAPER, BG),
+            'Lock': (ACCENT, ACCENT, '#00584F', '#074C44', PAPER, SOFT),
+            'Normal': (PAPER, '#CED8DC', '#F5F8F9', '#ECF2F4', INK, PAPER),
+            'Outline': (PAPER, '#C9D5D9', '#F1F7F8', '#E5EFF1', INK, BG),
+            'Rail': (RAIL, RAIL, '#E2E9EC', '#DCE6E9', INK, RAIL),
+            'Current': (SELECTED, SELECTED, '#CBE9E5', '#C0E2DC', GREEN, RAIL),
+            'Filter': (PAPER, PAPER, '#F2F5F6', '#E9EEF1', DIM, PAPER),
+            'Selected': (SOFT, SOFT, '#D9F0EB', '#CDEBE5', GREEN, PAPER),
+            'Remove': (PAPER, LINE, '#FDEDEB', '#F9DBD8', RED, PAPER),
         }
-        for name,(base,edge,over,down,fg) in types.items():
-            style=name+'.TButton'
-            surrounding=BG if name in ('Quiet','Main') else PAPER
-            field=self.surface(name,self.patch(base,edge,background=surrounding),[
-                ('disabled',self.patch('#EDF1F4','#DCE4E9',background=surrounding)),
-                ('pressed',self.patch(down,edge,background=surrounding)),
-                ('focus',self.patch(base,'#2476C0',weight=2,background=surrounding)),
-                ('active',self.patch(over,edge,background=surrounding))])
-            st.layout(style,[(field,dict(sticky='nsew',children=[
-                ('Button.padding',dict(sticky='nsew',children=[
-                    ('Button.label',dict(sticky='nsew'))]))]))])
-            st.configure(style,foreground=fg,background=base,anchor='center',width=0,
-                         padding=(p(13),p(8)),font=self.font(13,name in ('Primary','Main')))
-            st.map(style,foreground=[('disabled','#697B86')])
-        st.configure('TNotebook',background=BG,borderwidth=0,tabmargins=(0,0,0,p(13)))
-        client=self.surface('book',self.patch(BG,background=BG))
-        st.layout('TNotebook',[(client,dict(sticky='nsew'))])
-        strip=self.surface('strip',self.patch(None,background=BG),[
-            ('selected',self.patch(ACCENT,underline=True,background=BG)),
-            ('active',self.patch('#D6E4E7',underline=True,background=BG))])
-        st.layout('TNotebook.Tab',[(strip,dict(sticky='nsew',children=[
-            ('Notebook.padding',dict(sticky='nsew',children=[
-                ('Notebook.focus',dict(sticky='nsew',children=[
-                    ('Notebook.label',dict(sticky='nsew'))]))]))]))])
-        st.configure('TNotebook.Tab',background=BG,foreground=DIM,padding=(p(14),p(9),p(14),p(12)),
-                     font=self.font(14,True),focuscolor=ACCENT)
-        st.map('TNotebook.Tab',foreground=[('selected',ACCENT),('active',INK)],padding=[],expand=[])
+        self.button_colors = {}
+        for name, (base, edge, over, down, fg, surrounding) in types.items():
+            self.button_colors[name] = fg
+            style = name + '.TButton'
+            rail = name in ('Rail', 'Current')
+            bold = name in ('Primary', 'Main', 'Lock', 'Current', 'Selected')
+            field = self.surface(name, self.patch(base, edge, background=surrounding), [
+                ('disabled', self.patch('#EDF1F3', '#DEE5E9', background=surrounding)),
+                ('pressed', self.patch(down, edge, background=surrounding)),
+                ('focus', self.patch(base, '#2270BB', weight=2, background=surrounding)),
+                ('active', self.patch(over, edge, background=surrounding))], radius=6)
+            st.layout(style, [(field, dict(sticky='nsew', children=[
+                ('Button.padding', dict(sticky='nsew', children=[
+                    ('Button.label', dict(sticky='nsew'))]))]))])
+            pad = (p(14), p(10)) if rail else (p(12), p(8))
+            st.configure(style, foreground=fg, background=base, width=0, padding=pad,
+                         anchor='w' if rail else 'center', font=self.font(14 if rail else 13, bold))
+            st.map(style, foreground=[('disabled', '#64727B')])
+        # Keep native Ctrl+Tab handling. The visible navigation lives in the side rail.
+        client = self.surface('book', self.patch(BG, background=BG), radius=6)
+        st.layout('TNotebook', [(client, dict(sticky='nsew'))])
+        st.configure('TNotebook', background=BG, borderwidth=0, tabmargins=0)
+        st.layout('TNotebook.Tab', [('null', dict(sticky='nsew'))])
+        st.configure('TNotebook.Tab', padding=0, borderwidth=0)
         st.configure('Treeview',font=self.font(14),background=PAPER,fieldbackground=PAPER,
-                     foreground=INK,rowheight=p(48),borderwidth=0,relief='flat',indent=0)
+                     foreground=INK,rowheight=p(52),borderwidth=0,relief='flat',indent=0)
         st.layout('Treeview',[('Treeview.treearea',dict(sticky='nsew'))])
-        st.configure('Treeview.Heading',background='#F2F6F8',foreground=DIM,
+        st.configure('Treeview.Heading',background='#F5F7F8',foreground=DIM,
                      font=self.font(12,True),borderwidth=0,padding=(p(12),p(8)),relief='flat')
-        st.map('Treeview.Heading',background=[('active','#F2F6F8')])
+        st.map('Treeview.Heading',background=[('active','#F5F7F8')])
         st.layout('Treeview.Heading',[('Treeheading.cell',dict(sticky='nsew',children=[
             ('Treeheading.padding',dict(sticky='nsew',children=[
                 ('Treeheading.text',dict(sticky='w'))]))]))])
         st.map('Treeview',background=[('selected','#DDF3EF')],foreground=[('selected','#094840')])
-        st.configure('Log.Treeview',rowheight=p(33),font=self.font(13))
-        st.configure('Vertical.TScrollbar',troughcolor=PAPER,background='#C5D3D8',
-                     arrowcolor=DIM,arrowsize=p(12),borderwidth=0,gripcount=0)
-        entry=self.surface('entry',self.patch(PAPER,'#BCCBD2'),[
-            ('focus',self.patch(PAPER,ACCENT,weight=2))])
+        st.configure('Log.Treeview',rowheight=p(38),font=self.font(13))
+        trough = self.surface('trough', self.patch(PAPER, radius=0), radius=0)
+        thumb = self.surface('thumb', self.patch('#B3C2C8', radius=3), [
+            ('active', self.patch('#83979F', radius=3))], radius=3)
+        st.layout('Vertical.TScrollbar', [(trough, dict(sticky='ns', children=[
+            (thumb, dict(expand=True, sticky='nswe'))]))])
+        st.configure('Vertical.TScrollbar', width=p(10), arrowsize=p(10))
+        entry=self.surface('entry',self.patch(PAPER,'#BCCBD2',radius=7),[
+            ('focus',self.patch(PAPER,ACCENT,radius=7,weight=2))])
         st.layout('Guard.TEntry',[(entry,dict(sticky='nsew',children=[
             ('Entry.padding',dict(sticky='nsew',children=[
                 ('Entry.textarea',dict(sticky='nsew'))]))]))])
@@ -189,8 +209,10 @@ class Theme:
     def button(self, parent, text, action, kind='Normal', icon=None):
         btn=ttk.Button(parent,text=text,command=action,style=kind+'.TButton',cursor='hand2')
         if icon:
-            color={'Main':PAPER,'Primary':PAPER,'Accent':ACCENT,'Remove':RED,'Quiet':DIM}.get(kind,INK)
-            btn.configure(image=(self.icon(icon,color,16),'disabled',self.icon(icon,'#74838D',16)),compound='left')
+            rail = kind in ('Rail', 'Current')
+            size, gap = (20, 10) if rail else (17, 5)
+            btn.configure(image=(self.icon(icon, self.button_colors[kind], size, gap=gap),
+                           'disabled', self.icon(icon, '#74838D', size, gap=gap)), compound='left')
         btn.bind('<Return>',lambda e: (btn.invoke(),'break')[1])
         return btn
 
@@ -225,8 +247,8 @@ class StatusTable(ttk.Treeview):
         p = theme.px
         host = ttk.Frame(parent, style='Paper.TFrame')
         host.pack(fill='both',expand=True)
-        cols = (('本地时间',180),('应用',168),('事件',142),('结果',136)) if history else (
-                ('应用名称',254),('运行状态',156),('保护状态',188))
+        cols = (('本地时间',169),('应用',160),('事件',118),('结果',126)) if history else (
+                ('应用名称',246),('运行状态',122),('保护状态',156))
         super().__init__(host,show='headings' if history else ('tree','headings'),
                          height=3,selectmode='browse',takefocus=True,
                          columns=[k for k,_ in (cols if history else cols[1:])],
@@ -236,12 +258,15 @@ class StatusTable(ttk.Treeview):
         self.activate = activate
         self.badges = []
         self.results = {}
-        self.row_height=p(33 if history else 48)
+        self.empty_text = '暂无触发记录' if history else '还没有受保护的应用'
+        self.row_height=p(38 if history else 52)
         self._scheduled = None
         for i,(title,width) in enumerate(cols):
             index = '#0' if i==0 and not history else title
             self.heading(index,text=title,anchor='w')
-            self.column(index,width=p(width),minwidth=p(124 if i==len(cols)-1 else 80),anchor='w')
+            minimum = (160, 100, 98, 120) if history else (152, 92, 140)
+            self.column(index, width=p(width), minwidth=p(minimum[i]), anchor='w',
+                        stretch=(i != 0 or not history))
         self.tag_configure('alternate',background='#F9FBFC')
         self.bar=ttk.Scrollbar(host,orient='vertical',command=self.yview)
         self.configure(yscrollcommand=self._scroll)
@@ -297,8 +322,7 @@ class StatusTable(ttk.Treeview):
         self._scheduled=None
         keys=self.get_children()
         if not keys:
-            text='暂无触发记录' if self.history else '还没有受保护的应用'
-            self.empty.configure(text=text)
+            self.empty.configure(text=self.empty_text)
             self.empty.place(relx=.5,rely=.59,anchor='center')
         else:
             self.empty.place_forget()
@@ -311,7 +335,7 @@ class StatusTable(ttk.Treeview):
             if not rect or iid not in self.results:
                 continue
             x,y,width,height=rect
-            if y+height//2>=self.winfo_height():
+            if y+height > self.winfo_height():
                 continue
             if used>=len(self.badges):
                 badge=ttk.Label(self,takefocus=False)
@@ -324,7 +348,14 @@ class StatusTable(ttk.Treeview):
             used+=1
             value=self.results[iid]
             badge.row_id=iid
-            badge.configure(text=value,style=self.theme.badge_style(value))
+            badge_style = self.theme.badge_style(value)
+            glyph = {'Good': 'lock' if '上锁' in value else 'check', 'Error': 'error',
+                     'Pending': 'clock', 'Waiting': 'clock'}.get(badge_style.split('.')[0])
+            if value == '已取消':
+                glyph = 'dismiss'
+            fg = self.theme.style.lookup(badge_style, 'foreground')
+            image = self.theme.icon(glyph, fg, 14, gap=3) if glyph else ''
+            badge.configure(text=value, style=badge_style, image=image, compound='left')
             badge.place(x=x+self.theme.px(9),y=y+height//2,anchor='w')
         for badge in self.badges[used:]:
             badge.place_forget()
@@ -338,7 +369,7 @@ class StatusTable(ttk.Treeview):
             self.results[name]=('需设置 PIN' if not guard.pin else '正在验证' if name in guard.pending else
                                 '已上锁' if name in guard.armed else '下次隐藏时上锁')
             active=name in running
-            icon=self.theme.icon('window',ACCENT if active else MUTED,29, '#E0F4EF' if active else '#E9EEF2')
+            icon=self.theme.app_icon(name)
             row=dict(text='  '+name,image=icon,values=('   运行中' if active else '   未运行',''),
                      tags=('alternate',) if i%2 else ())
             if self.exists(name):

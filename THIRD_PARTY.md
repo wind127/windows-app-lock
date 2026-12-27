@@ -7,12 +7,19 @@ This is an independent integration for Windows. It does not redistribute ZoneDec
 | Component / 组件 | Use / 用途 | Source and terms / 来源和许可 |
 | --- | --- | --- |
 | Window Guard 0.6.1 | Original `window_guard.py`, application and tray icons / 原始模块和图标 | [Gexos, MIT](https://github.com/Gexos/window-guard/tree/v0.6.1) |
+| Microsoft Fluent UI System Icons (`@fluentui/svg-icons` 1.1.348) | Interface and fallback app icons / 界面图标和应用备用图标 | [Microsoft, MIT](https://github.com/microsoft/fluentui-system-icons/tree/953b27cf2619d09f10a700ab48f11f423140e1aa) · [npm](https://www.npmjs.com/package/@fluentui/svg-icons/v/1.1.348) |
 | ZoneDeck 4.0.0 | External program, read-only status via a named pipe / 独立程序，通过命名管道只读查询 | [ZoneDeck, GPL-3.0](https://github.com/IvanHanloth/ZoneDeck/tree/v4.0.0) |
 | pystray 0.19.5 | System tray / 托盘 | [Moses Palmér, LGPL-3.0-or-later](https://pypi.org/project/pystray/0.19.5/) |
 | Pillow 12.3.0 | Reading icon files / 读取图标 | [Pillow, MIT-CMU and included notices](https://pypi.org/project/pillow/12.3.0/) |
 | six 1.17.0 | pystray dependency / 托盘组件依赖 | [six, MIT](https://pypi.org/project/six/1.17.0/) |
 | Python and Tcl/Tk | Runtime and desktop widgets / 运行时和窗口组件 | [Python license and notices](https://docs.python.org/3/license.html) · [Tcl/Tk](https://www.tcl-lang.org/software/tcltk/license.html) |
 | PyInstaller 6.22.3 | Packaging and bootloader / 打包和引导程序 | [License and bootloader exception](https://pyinstaller.org/en/stable/license.html) |
+
+## Microsoft Fluent UI System Icons · 微软 Fluent 系统图标
+
+Copyright (c) 2020 Microsoft Corporation. The [MIT license](assets/fluent/LICENSE) and [source manifest](assets/fluent/manifest.json) accompany the icons in `assets/fluent/`. Each `assets/fluent/<key>.png` is a 96 × 96 transparent PNG rendered from a 24 px Regular SVG with `@resvg/resvg-js` 2.6.2. The manifest maps each key to its original SVG path and lists SHA-256 checksums for the SVG and PNG. The portable build includes these files under `_internal/assets/fluent/`.
+
+源码目录 `assets/fluent/` 包含图标、[MIT 许可原文](assets/fluent/LICENSE)和[来源清单](assets/fluent/manifest.json)。每个 `assets/fluent/<key>.png` 均由 `@resvg/resvg-js` 2.6.2 将 24 像素常规版 SVG 渲染为 96 × 96 像素的透明 PNG。清单列出图标名称对应的原始 SVG 路径以及 SVG 和 PNG 的 SHA-256 校验值。便携版将这些文件放在 `_internal/assets/fluent/` 下。
 
 ## Portable release · 便携版
 

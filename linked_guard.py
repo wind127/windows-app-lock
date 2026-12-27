@@ -20,10 +20,13 @@ from guard_history import History
 from protection import Protection
 from zone_status import ZoneWatcher, read_status
 
-from guard_ui import Theme, StatusTable, ACCENT, BG, PAPER, DIM, INK, GREEN, RED, AMBER, SOFT
+from app_icons import load_app_icon
+from guard_picker import choose_app
+from guard_ui import (Theme, StatusTable, ACCENT, BG, PAPER, DIM, INK, GREEN, RED,
+                      AMBER, SOFT, LINE, RAIL, icons_ready)
 
 TITLE='Window Guard · ZoneDeck 联动版'
-VERSION='1.1.0'
+VERSION='1.2.0'
 DENY={'explorer.exe','windowguard.exe','windowguardzd.exe','zonedeck.exe','config.exe',
       'taskmgr.exe','winlogon.exe','dwm.exe','csrss.exe','shellexperiencehost.exe','applicationframehost.exe',
       'powershell.exe','pwsh.exe','cmd.exe','conhost.exe','sihost.exe','systemsettings.exe','securityhealthsystray.exe'}
@@ -156,77 +159,144 @@ class LinkedGuard:
         self._paint=True
 
     def setup_ui(self):
-        root=self.root
+        root = self.root
         root.title(TITLE)
         wg.apply_window_icon(root)
         root.configure(bg=BG)
-        self.view=v=Theme(root)
-        p=v.px
-        center(root,760,506)
-        root.minsize(min(p(638),root.winfo_screenwidth()-32),min(p(444),root.winfo_screenheight()-80))
+        self.view = v = Theme(root)
+        p = v.px
+        center(root, 856, 548)
+        root.minsize(min(p(748), root.winfo_screenwidth()-32),
+                     min(p(480), root.winfo_screenheight()-80))
 
-        main=ttk.Frame(root,padding=(p(24),p(21),p(24),p(14)))
-        main.pack(fill='both',expand=True)
-        header=ttk.Frame(main)
-        header.pack(fill='x',pady=(0,p(15)))
-        v.label(header,image=v.icon('shield',PAPER,48,ACCENT)).pack(side='left',padx=(0,p(13)))
-        self.lock_button=v.button(header,'立即静默上锁',self.manual_lock,'Main','lock')
-        self.lock_button.pack(side='right')
-        title=ttk.Frame(header)
-        title.pack(side='left',fill='y')
-        v.label(title,'Window Guard',22,INK,True).pack(anchor='w')
-        meta=ttk.Frame(title)
-        meta.pack(anchor='w',pady=(p(3),0))
-        self.connection=v.label(meta,size=12,bold=True,compound='left')
-        self.connection.pack(side='left')
-        self.state=tk.StringVar()
-        v.label(meta,size=12,color=DIM,textvariable=self.state).pack(side='left',padx=p(11))
+        rail = ttk.Frame(root, style='Rail.TFrame', width=p(188))
+        rail.pack(side='left', fill='y')
+        rail.pack_propagate(False)
+        tk.Frame(root, bg=LINE, width=1).pack(side='left', fill='y')
+        brand = ttk.Frame(rail, style='Rail.TFrame')
+        brand.pack(fill='x', padx=p(16), pady=(p(24), p(28)))
+        v.label(brand, image=v.icon('shield', PAPER, 36, ACCENT), bg=RAIL).pack(side='left', padx=(0,p(8)))
+        v.label(brand, 'Window Guard', 14, INK, True, RAIL).pack(anchor='w')
+        v.label(brand, f'v{VERSION}', 12, DIM, bg=RAIL).pack(anchor='w')
+        self.navigation = []
+        for i, (label, icon) in enumerate((('保护应用','apps'), ('触发记录','clock'))):
+            button = v.button(rail, label, lambda i=i: self.book.select(i), 'Rail', icon)
+            button.pack(fill='x', padx=p(12), pady=p(2))
+            self.navigation.append(button)
+        self.indicator = tk.Frame(rail, bg=ACCENT)
+        tools = ttk.Frame(rail, style='Rail.TFrame')
+        tools.pack(side='bottom', fill='x', padx=p(12), pady=p(16))
+        self.connection = v.label(tools, size=12, bg=RAIL, compound='left')
+        self.connection.pack(anchor='w', padx=p(12), pady=p(12))
+        tk.Frame(tools, height=1, bg=LINE).pack(fill='x', padx=p(4), pady=(0,p(8)))
+        self.pin_button = v.button(tools, '设置 PIN', self.set_pin, 'Rail', 'key')
+        self.pin_button.pack(fill='x')
+        self.tray_button = v.button(tools, '收起到托盘', self.hide_main, 'Rail', 'tray')
+        self.tray_button.pack(fill='x')
+        self.exit_button = v.button(tools, '退出', self.exit_checked, 'Rail', 'power')
+        self.exit_button.pack(fill='x')
 
-        self.book=ttk.Notebook(main)
-        self.book.pack(fill='both',expand=True)
-        rules=ttk.Frame(self.book,style='Panel.TFrame',padding=(p(16),p(12)))
-        events=ttk.Frame(self.book,style='Panel.TFrame',padding=(p(16),p(12)))
-        self.book.add(rules,text=' 保护应用',image=v.icon('window',DIM,17),compound='left')
-        self.book.add(events,text=' 触发记录',image=v.icon('clock',DIM,17),compound='left')
+        main = ttk.Frame(root, padding=(p(24),p(22),p(24),p(16)))
+        main.pack(fill='both', expand=True)
+        self.status = tk.StringVar()
+        self.status_label = v.label(main, size=12, color=DIM, textvariable=self.status,
+                                    justify='left', compound='left', wraplength=p(470))
+        self.status_label.pack(side='bottom', fill='x', pady=(p(14),0))
+        self.book = ttk.Notebook(main, takefocus=False)
+        self.book.pack(fill='both', expand=True)
+        rules, events = ttk.Frame(self.book), ttk.Frame(self.book)
+        self.book.add(rules, text='保护应用')
+        self.book.add(events, text='触发记录')
+        self.book.bind('<<NotebookTabChanged>>', self._page_changed)
 
-        rules_top=ttk.Frame(rules,style='Paper.TFrame')
-        rules_top.pack(fill='x',pady=(0,p(11)))
-        self.add_button=v.button(rules_top,'添加应用',self.add,'Accent','plus')
+        header = ttk.Frame(rules)
+        header.pack(fill='x', pady=(0,p(16)))
+        v.label(header, '保护应用', 24, INK, True).pack(side='left')
+        self.add_button = v.button(header, '添加应用', self.add, 'Outline', 'plus')
         self.add_button.pack(side='right')
-        self.instructions=v.label(rules_top,'隐藏工作区时自动上锁，重新打开应用时验证 PIN。',13,DIM,bg=PAPER)
-        self.instructions.pack(side='left')
-        actions=ttk.Frame(rules,style='Paper.TFrame')
-        actions.pack(side='bottom',fill='x',pady=(p(10),0))
-        self.apps_list=StatusTable(rules,v,activate=self.unlock_selected)
-        self.apps_list.bind('<<TreeviewSelect>>',self.refresh_buttons,add='+')
-        self.pin_button=v.button(actions,'设置 PIN',self.set_pin,'Normal','key')
-        self.pin_button.pack(side='left')
-        self.unlock_button=v.button(actions,'解锁所选应用',self.unlock_selected,'Normal','unlock')
+
+        summary = ttk.Frame(rules, style='Banner.TFrame', padding=p(16))
+        summary.pack(fill='x', pady=(0,p(16)))
+        self.lock_button = v.button(summary, '立即静默上锁', self.manual_lock, 'Lock', 'lock')
+        self.lock_button.pack(side='right', padx=(p(8),0))
+        v.label(summary, image=v.icon('shield', ACCENT, 44, PAPER), bg=SOFT).pack(
+            side='left', padx=(0,p(12)))
+        self.state = tk.StringVar()
+        v.label(summary, size=17, color=GREEN, bold=True, bg=SOFT, textvariable=self.state).pack(anchor='w')
+        self.instructions = v.label(summary, size=13, color=DIM, bg=SOFT)
+        self.instructions.pack(anchor='w', pady=(p(4),0))
+        panel = ttk.Frame(rules, style='Panel.TFrame', padding=(p(12),p(12)))
+        panel.pack(fill='both', expand=True)
+        actions = ttk.Frame(panel, style='Paper.TFrame')
+        actions.pack(side='bottom', fill='x', pady=(0,p(2)))
+        tk.Frame(panel, bg=LINE, height=1).pack(side='bottom', fill='x', pady=(0,p(12)))
+        self.selection_hint = v.label(actions, size=12, color=DIM, bg=PAPER)
+        self.selection_hint.pack(side='left', padx=p(6))
+        self.unlock_button = v.button(actions, '解锁所选应用', self.unlock_selected, 'Normal', 'unlock')
         self.unlock_button.pack(side='right')
-        self.remove_button=v.button(actions,'移除',self.remove,'Remove','remove')
-        self.remove_button.pack(side='right',padx=(0,p(9)))
+        self.remove_button = v.button(actions, '移除', self.remove, 'Remove', 'remove')
+        self.remove_button.pack(side='right', padx=(0,p(8)))
+        self.apps_list = StatusTable(panel, v, activate=self.unlock_selected)
+        self.apps_list.bind('<<TreeviewSelect>>', self.refresh_buttons, add='+')
 
-        events_top=ttk.Frame(events,style='Paper.TFrame')
-        events_top.pack(fill='x',pady=(0,p(11)))
-        v.label(events_top,'近 30 天内的最新 200 条记录',13,DIM,bg=PAPER).pack(side='left')
-        self.history_button=v.button(events_top,'打开日志目录',self.open_history,'Normal','folder')
+        header = ttk.Frame(events)
+        header.pack(fill='x', pady=(0,p(6)))
+        v.label(header, '触发记录', 24, INK, True).pack(side='left')
+        self.history_button = v.button(header, '打开日志目录', self.open_history, 'Outline', 'folder')
         self.history_button.pack(side='right')
-        self.history_list=StatusTable(events,v,history=True)
-        self.book.bind('<<NotebookTabChanged>>',lambda e:self.refresh())
+        v.label(events, '近 30 天内的最新 200 条记录，按本地时间倒序排列。', 13, DIM).pack(
+            anchor='w', pady=(0,p(16)))
+        log = ttk.Frame(events, style='Panel.TFrame', padding=p(12))
+        log.pack(fill='both', expand=True)
+        filters = ttk.Frame(log, style='Paper.TFrame')
+        filters.pack(fill='x', pady=(0,p(12)))
+        self.filters = {}
+        self.result_filter = '全部'
+        self.recent_events = []
+        for key in ('全部','成功','失败','已取消'):
+            button = v.button(filters, key, lambda key=key: self.filter_events(key), 'Filter')
+            button.pack(side='left', padx=(0,p(4)))
+            self.filters[key] = button
+        self.match_count = v.label(filters, size=12, color=DIM, bg=PAPER)
+        self.match_count.pack(side='right', padx=p(8))
+        self.history_list = StatusTable(log, v, history=True)
+        self._request_icons(self.cfg['protected_apps'])
 
-        bottom=ttk.Frame(main)
-        bottom.pack(fill='x',pady=(p(12),0))
-        v.button(bottom,'退出',self.exit_checked,'Quiet').pack(side='right')
-        v.button(bottom,'收起到托盘',self.hide_main,'Quiet','tray').pack(side='right',padx=(0,p(6)))
-        self.status=tk.StringVar()
-        self.status_label=v.label(bottom,size=12,color=DIM,textvariable=self.status,justify='left',
-                                  image=v.icon('info',DIM,16),compound='left',wraplength=p(387))
-        self.status_label.pack(side='left',fill='x',expand=True)
-        def fit_status(event):
-            wrap=max(p(120),event.width-p(26))
-            if int(self.status_label.cget('wraplength'))!=wrap:
-                self.status_label.configure(wraplength=wrap)
-        self.status_label.bind('<Configure>',fit_status)
+    def _page_changed(self, event=None):
+        page = self.book.index('current')
+        v = self.view
+        for i, button in enumerate(self.navigation):
+            active = page == i
+            icon = v.icon(('apps','clock')[i], GREEN if active else INK, 20, gap=10)
+            button.configure(style='Current.TButton' if active else 'Rail.TButton', image=icon)
+        self.indicator.place(in_=self.navigation[page], x=0, rely=.5, anchor='w',
+                             width=v.px(3), height=v.px(20))
+        self.indicator.lift()
+        self.refresh()
+
+    def filter_events(self, key, reset=True):
+        self.result_filter = key
+        for label, button in self.filters.items():
+            button.configure(style='Selected.TButton' if key == label else 'Filter.TButton')
+        rows = [r for r in self.recent_events if key == '全部' or r['result'] == key]
+        self.match_count.configure(text=f'{len(rows)} 条')
+        self.history_list.empty_text = '暂无触发记录' if key == '全部' else '没有符合筛选条件的记录'
+        self.history_list.show_events(rows)
+        if reset:
+            self.history_list.yview_moveto(0)
+
+    def _request_icons(self, apps):
+        # Resource I/O stays off the protection loop. Only Tk's thread builds PhotoImages.
+        requests = [(a['name'], a.get('path')) for a in apps if a.get('path')]
+        if not requests:
+            return
+        size, jobs = min(96, self.view.px(48)), self.jobs
+        def load():
+            for name, path in requests:
+                image = load_app_icon(path, size)
+                if image is not None:
+                    jobs.put(('icon', name, path, image))
+        threading.Thread(target=load, daemon=True).start()
 
     @staticmethod
     def _enable(button,enabled):
@@ -236,6 +306,8 @@ class LinkedGuard:
     def refresh_buttons(self,event=None):
         selected=self.apps_list.selection()
         name=selected[0] if selected else None
+        self.selection_hint.configure(text='已选择 1 个应用' if name else
+            '选择应用可解锁或移除' if self.guard.apps else '点击「添加应用」开始设置')
         self._enable(self.remove_button,name in self.guard.apps)
         self._enable(self.unlock_button,name in self.guard.armed)
         self._enable(self.lock_button,bool(self.guard.apps and self.guard.pin))
@@ -250,11 +322,23 @@ class LinkedGuard:
         self.connection.configure(text=' ZoneDeck 已连接' if online else ' 等待 ZoneDeck 连接',
                                   image=self.view.icon('dot',color,12),fg=color)
         self.state.set(f'已上锁 {len(self.guard.armed)} / {len(self.guard.apps)}')
+        if not self.guard.pin:
+            self.state.set('先设置 PIN')
+            hint = '设置后即可在隐藏工作区时自动上锁。'
+        elif not self.guard.apps:
+            self.state.set('添加要保护的应用')
+            hint = '从正在运行的程序中选择。'
+        elif online:
+            hint = '隐藏时自动上锁，再次打开时验证 PIN。'
+        else:
+            hint = '等待连接时，也可以手动上锁。'
+        self.instructions.configure(text=hint)
         self.apps_list.show_apps(self.guard,self.windows.running)
         self.refresh_buttons()
         if self._dirty_history and self.book.index('current')==1:
             self._dirty_history=False
-            self.history_list.show_events(self.history.recent())
+            self.recent_events = self.history.recent()
+            self.filter_events(self.result_filter, reset=False)
         if not self.guard.pin:
             msg='请先设置 PIN，再使用静默上锁。'
         elif not online:
@@ -307,6 +391,13 @@ class LinkedGuard:
             self.tray=None
             self.warning='托盘暂不可用，已显示主界面。'
             self.show()
+        elif isinstance(job, tuple) and job[0]=='icon':
+            _, name, path, image = job
+            if any(a['name']==name and a.get('path')==path for a in self.cfg['protected_apps']):
+                self.view.set_app_icon(name, image)
+                if self.prompt is not None and name == self.current:
+                    self.prompt_icon.configure(image=self.view.app_icon(name, 48))
+                self._paint = True
         elif job=='show':
             self.show()
         elif job=='history':
@@ -388,33 +479,32 @@ class LinkedGuard:
             v=self.view
             p=v.px
             w.configure(bg=PAPER)
-            frame=ttk.Frame(w,style='Paper.TFrame',padding=(p(26),p(24),p(26),p(22)))
-            frame.pack(fill='both',expand=True)
-            title=ttk.Frame(frame,style='Paper.TFrame')
-            title.pack(fill='x',pady=(0,p(19)))
-            v.label(title,image=v.icon('lock',ACCENT,46,SOFT),bg=PAPER).pack(side='left',padx=(0,p(13)))
-            caption=ttk.Frame(title,style='Paper.TFrame')
-            caption.pack(side='left',fill='x',expand=True)
-            v.label(caption,'解锁应用',19,INK,True,bg=PAPER).pack(anchor='w')
-            v.label(caption,target,14,ACCENT,True,bg=PAPER,wraplength=p(278),
-                    justify='left').pack(anchor='w',pady=(p(3),0))
-            v.label(frame,'Window Guard PIN',13,INK,True,bg=PAPER).pack(anchor='w',pady=(0,p(6)))
-            self.pin_entry=ttk.Entry(frame,style='Guard.TEntry',show='●',font=v.font(17),justify='center')
-            self.pin_entry.pack(fill='x')
-            self.auth_text=tk.StringVar(value='验证成功后只解锁此应用。')
-            self.auth_label=v.label(frame,textvariable=self.auth_text,size=13,color=DIM,bg=PAPER,
-                                    wraplength=p(342),justify='left')
-            self.auth_label.pack(fill='x',pady=(p(7),p(20)))
-            actions=ttk.Frame(frame,style='Paper.TFrame')
+            frame = ttk.Frame(w, style='Paper.TFrame', padding=(p(28),p(24),p(28),p(18)))
+            frame.pack(fill='both', expand=True)
+            self.prompt_icon = v.label(frame, image=v.app_icon(target, 48), bg=PAPER)
+            self.prompt_icon.pack()
+            v.label(frame, target, 19, INK, True, PAPER, wraplength=p(334),
+                    justify='center').pack(pady=(p(12),p(6)))
+            v.label(frame, '输入 Window Guard PIN 以解锁此应用', 13, DIM, bg=PAPER).pack()
+            self.pin_entry = ttk.Entry(frame, style='Guard.TEntry', show='●',
+                                       font=v.font(18), justify='center')
+            self.pin_entry.pack(fill='x', pady=(p(18),p(8)))
+            self.auth_text = tk.StringVar(value='只解锁当前应用。')
+            self.auth_label = v.label(frame, textvariable=self.auth_text, size=13, color=DIM,
+                                      bg=PAPER, wraplength=p(332), justify='center', anchor='center')
+            self.auth_label.pack(fill='x')
+            tk.Frame(w, height=1, bg=LINE).pack(fill='x')
+            actions = ttk.Frame(w, padding=(p(28),p(16)))
             actions.pack(fill='x')
-            self.cancel_button=v.button(actions,'取消',self.dismiss)
-            self.cancel_button.pack(side='left',expand=True,fill='x',padx=(0,p(6)))
-            self.confirm=v.button(actions,'解锁',self.submit,'Primary')
-            self.confirm.pack(side='right',expand=True,fill='x',padx=(p(6),0))
+            actions.columnconfigure((0,1), weight=1, uniform='action')
+            self.cancel_button = v.button(actions, '取消', self.dismiss, 'Outline')
+            self.cancel_button.grid(row=0, column=0, sticky='ew', padx=(0,p(6)))
+            self.confirm = v.button(actions, '解锁', self.submit, 'Main', 'unlock')
+            self.confirm.grid(row=0, column=1, sticky='ew', padx=(p(6),0))
             w.bind('<Return>',lambda e:self.submit())
             w.bind('<Escape>',lambda e:self.dismiss())
             w.update_idletasks()
-            center(w,404,max(250,ceil(frame.winfo_reqheight()/v.scale)))
+            center(w,396,ceil(w.winfo_reqheight()/v.scale))
             self.pin_entry.focus_set()
         if self.prompt is not None:
             seconds=ceil(self.guard.until-monotonic())
@@ -542,69 +632,8 @@ class LinkedGuard:
     def add(self):
         if not self.authorize():
             return
-        v=self.view
-        p=v.px
-        w=wg.new_window(self.root)
-        w.title('添加应用 · Window Guard')
-        w.transient(self.root)
-        w.configure(bg=BG)
-        center(w,730,469)
-        w.minsize(p(520),p(350))
-        body=ttk.Frame(w,padding=p(20))
-        body.pack(fill='both',expand=True)
-        v.label(body,'选择正在运行的应用',18,INK,True).pack(anchor='w')
-        v.label(body,'会保护这个程序的所有窗口。请选择应用本身，避免误选启动器。',13,DIM).pack(
-            anchor='w',pady=(p(5),p(13)))
-        footer=ttk.Frame(body)
-        footer.pack(side='bottom',fill='x',pady=(p(13),0))
-        panel=ttk.Frame(body,style='Panel.TFrame',padding=p(10))
-        panel.pack(fill='both',expand=True)
-        table=ttk.Treeview(panel,columns=('name','title'),show='headings',height=4,
-                           style='Log.Treeview',selectmode='browse')
-        for col,label,width in [('name','程序名称',210),('title','窗口标题',385)]:
-            table.heading(col,text=label,anchor='w')
-            table.column(col,width=p(width),minwidth=p(100),anchor='w')
-        scroll=ttk.Scrollbar(panel,orient='vertical',command=table.yview)
-        table.configure(yscrollcommand=scroll.set)
-        scroll.pack(side='right',fill='y')
-        table.pack(fill='both',expand=True)
-        path_label=v.label(body,'',12,DIM,wraplength=p(465),justify='left')
-        path_label.pack(side='bottom',anchor='w',pady=(p(9),0))
-        rows={}
-        def choose(event=None):
-            if event and event.type==tk.EventType.ButtonPress and not table.identify_row(event.y):
-                return
-            selection=table.selection()
-            if selection and selection[0] in rows:
-                row=rows[selection[0]]
-                w.destroy()
-                self.add_app(row['name'],row['path'])
-        def selected(event=None):
-            selection=table.selection()
-            row=rows.get(selection[0]) if selection else None
-            self._enable(accept,bool(row))
-            path_label.configure(text=row['path'] if row else
-                ('选中应用可查看程序路径。' if rows else '没有可添加的窗口。打开应用后点「刷新」。'))
-        def fill():
-            table.delete(*table.get_children())
-            rows.clear()
-            skip=DENY|{name.casefold() for name in self.guard.apps}|{Path(sys.executable).name.casefold()}
-            for row in wg.visible_apps():
-                if not row['path'] or row['name'].casefold() in skip:
-                    continue
-                key=table.insert('','end',values=('   '+row['name'],'   '+row['title']))
-                rows[key]=row
-            selected()
-        v.button(footer,'刷新',fill).pack(side='left')
-        accept=v.button(footer,'添加应用',choose,'Main','plus')
-        accept.pack(side='right')
-        v.button(footer,'取消',w.destroy).pack(side='right',padx=(0,p(9)))
-        table.bind('<<TreeviewSelect>>',selected)
-        table.bind('<Double-1>',choose)
-        table.bind('<Return>',choose)
-        w.bind('<Escape>',lambda e:w.destroy())
-        fill()
-        table.focus_set()
+        skip = DENY | {name.casefold() for name in self.guard.apps} | {Path(sys.executable).name.casefold()}
+        choose_app(self.root, self.view, skip, self.add_app)
 
     def add_app(self,name,path):
         key=name.casefold()
@@ -616,6 +645,7 @@ class LinkedGuard:
             return
         if self.save_cfg(protected_apps=self.cfg['protected_apps']+[dict(name=name,path=path)]):
             self.guard.apps.append(name)
+            self._request_icons([dict(name=name,path=path)])
             self.windows.configure(self.cfg['protected_apps'])
             if self.guard.armed or self.last_zone and self.last_zone['hidden']:
                 self.windows.snapshot()
@@ -631,6 +661,7 @@ class LinkedGuard:
         if self.save_cfg(protected_apps=[a for a in self.cfg['protected_apps'] if a['name']!=app]):
             self.guard.release(app)
             self.guard.apps.remove(app)
+            self.view.forget_app(app)
             self.guard.once_protected.discard(app)
             self.windows.configure(self.cfg['protected_apps'])
             self.update_prompt()
@@ -692,7 +723,8 @@ def main():
             return 11
     if '--check' in sys.argv:
         # Read-only installation check. Neither loading nor saving a real profile is needed.
-        if not wg.pystray or not wg.tray_image() or not wg.resource_path('assets/window_guard.ico').is_file():
+        if (not wg.pystray or not wg.tray_image() or not icons_ready()
+                or not wg.resource_path('assets/window_guard.ico').is_file()):
             return 2
         if '--require-zone' in sys.argv and not any(read_status(300) for _ in range(3)):
             return 3
