@@ -13,20 +13,25 @@
 ## 快速开始
 
 ```text
-请按 https://github.com/wind127/window-guard-zonedeck 的快速开始在个人目录运行一键部署，自动检测 ZoneDeck，缺失时下载并校验便携版，未运行时启动，最后报告联动自检退出码和程序路径，无需询问我的 PIN。
+请按 https://github.com/wind127/window-guard-zonedeck 的快速开始在个人空目录校验并解压 v1.3.0 一键包，运行部署脚本自动检测 ZoneDeck，缺失时下载并校验便携版，未运行时启动，最后报告联动自检退出码和程序路径，无需询问我的 PIN。
 ```
 
 在 **Windows 10 或 11 x64** 上使用系统自带的 Windows PowerShell 5.1。无需预装原版 Window Guard、ZoneDeck 或 Python，部署无需管理员权限或 PIN。
 
-1. 下载[仓库 ZIP](https://github.com/wind127/window-guard-zonedeck/archive/refs/heads/main.zip)，完整解压到仅自己可写、未开启云同步的个人目录。已有含部署脚本的便携包可直接使用。
-2. 双击 **`Deploy.cmd`**。脚本按需从 GitHub 下载并校验缺少的程序，复用正在运行的 ZoneDeck 或启动找到的副本，然后自动运行联动自检。ZoneDeck 首次启动可能弹出设置引导。
-3. 看到 **退出码 `0`**，表示托盘组件就绪且已连接 ZoneDeck。按输出路径找到 `WindowGuardZD.exe`。部署到此结束，保护尚未开启。
+[v1.3.0](https://github.com/wind127/window-guard-zonedeck/releases/tag/v1.3.0) 发布后，以下下载链接生效。两个 ZIP 任选一个。
 
-**已有 v1.2.0 便携包？** 该版本发布时未含部署脚本。将仓库中的 `Deploy.cmd` 和 `deploy.ps1` 一起复制到现有 `WindowGuardZD.exe` 旁边，再双击 `Deploy.cmd` 即可复用。
+- [一键包（推荐）](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.3.0/WindowGuardZD-1.3.0-OneClick.zip) 按需下载并校验完整包。
+- [Windows x64 完整便携包](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.3.0/WindowGuardZD-1.3.0-windows-x64.zip) 自带联动版程序和部署脚本。缺少 ZoneDeck 时仍需联网。
+
+如需在解压前[手动校验压缩包](#手动校验压缩包)，请同时下载 [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.3.0/SHA256SUMS.txt)。
+
+1. 在文件资源管理器中右键点击 ZIP，选择 **全部提取**，解压到仅自己可写、未开启云同步的个人空目录。
+2. 打开解压后的文件夹，双击 **`Deploy.cmd`**。已有源码时也可以在仓库根目录双击同名文件。脚本复用正在运行的 ZoneDeck，未运行时查找并启动，缺失时自动下载并校验便携版。首次启动可能弹出 ZoneDeck 设置引导。
+3. **退出码 `0`** 表示托盘组件就绪且已连接 ZoneDeck。脚本显示 `WindowGuardZD.exe` 的路径，自检结束后由你决定何时开启保护。
+
+**从 v1.2.0 等旧版升级时**，旧版可继续单独运行。部署脚本不会自动替换已有程序或覆盖配置。请在新空目录部署，自检通过后退出旧版，备份整个 `data/` 目录。首次启动新版前，将备份复制到新版 `WindowGuardZD.exe` 旁边，以保留 PIN、应用列表和触发记录。
 
 **首次启用保护时**，在 ZoneDeck 中配置一个能正常隐藏的工作区。若原版 Window Guard 正在运行，请先退出，再双击 `WindowGuardZD.exe`。联动版会从已有的原版配置复制应用列表和 PIN 验证信息。没有原版配置时，列表为空，需要自己设置 PIN。
-
-**升级联动版时**，请在自检通过后退出旧版，备份整个 `data/` 目录。首次启动新版前，把 `data/` 复制到新版 `WindowGuardZD.exe` 旁边，即可保留 PIN、应用列表和触发记录。
 
 ### 用无敏感内容的窗口试一次
 
@@ -55,7 +60,9 @@
 
 ## 部署选项与排错
 
-脚本查找同目录或 `WindowGuardZD\` 下的联动版，缺少时下载 v1.2.0 便携包和 `SHA256SUMS.txt`，校验后解压到 `WindowGuardZD\`。它会检测已安装的 ZoneDeck 和常用便携位置，找不到时才下载 [ZoneDeck 4.0.0 便携版](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0)，校验 SHA-256 后解压到联动版程序旁的 `ZoneDeck\`。
+脚本在同目录和 `WindowGuardZD\` 中查找联动版。缺少时从 v1.3.0 发布页下载完整包和 `SHA256SUMS.txt`，按文件名匹配唯一一条校验记录，验证 ZIP 后再核对脚本内置的 `WindowGuardZD.exe` 和 `_internal\` 内容摘要。
+
+脚本会检测已安装的 ZoneDeck 和常用便携位置，找不到时才下载 [ZoneDeck 4.0.0 便携版](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0)，校验 SHA-256 后解压到联动版程序旁的 `ZoneDeck\`。
 
 若 ZoneDeck 正在运行但没有响应，脚本会重试连接，不会另开一个实例。自动查找时会跳过不完整或无法验证的副本。启动前会检查 `ZoneDeck.exe` 和 `config.exe`，支持官方 4.0.0 文件或同一发布者签名有效的 4.x 更新版。指定的路径无效或目标文件夹已被占用时，脚本会停止，不覆盖原有文件。
 
@@ -81,17 +88,19 @@ $LASTEXITCODE
 (Start-Process .\WindowGuardZD.exe -ArgumentList "--check","--require-zone" -Wait -PassThru -WindowStyle Hidden).ExitCode
 ```
 
-### 手动下载 v1.2.0
+### 手动校验压缩包
 
-将 [Windows x64 便携包](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.2.0/WindowGuardZD-1.2.0-windows-x64.zip) 和 [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.2.0/SHA256SUMS.txt) 下载到同一个空目录。此版本未签名，Windows 可能提示未知发布者。在该目录打开 PowerShell，校验、解压后进入程序目录，即可运行上面的只读自检。
+将所选 ZIP 和 `SHA256SUMS.txt` 保存在同一目录，在该目录打开 PowerShell。下载完整包时将第一行的文件名改为 `WindowGuardZD-1.3.0-windows-x64.zip`。看到 `SHA-256 OK` 后再解压。联动版未签名，Windows 可能提示未知发布者。
 
 ```powershell
-$zip = "WindowGuardZD-1.2.0-windows-x64.zip"
-$expected = (Get-Content .\SHA256SUMS.txt -First 1).Split(" ")[0]
-if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw "SHA-256 mismatch" }
-if (Test-Path .\WindowGuardZD) { throw "Choose an empty directory" }
-Expand-Archive -LiteralPath $zip -DestinationPath .
-Set-Location .\WindowGuardZD
+$zip = "WindowGuardZD-1.3.0-OneClick.zip"
+& {
+    $rows = @(Get-Content -LiteralPath .\SHA256SUMS.txt -ErrorAction Stop | Where-Object { ($_ -split '\s+', 2)[1] -eq $zip })
+    if ($rows.Count -ne 1) { throw "Expected one checksum for $zip" }
+    $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash
+    if ($hash -ne ($rows[0] -split '\s+')[0]) { throw "SHA-256 mismatch" }
+    "SHA-256 OK"
+}
 ```
 
 ## 从源码运行

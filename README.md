@@ -13,20 +13,25 @@ Real screenshots of the v1.2.0 light theme (Simplified Chinese), captured on an 
 ## Quick start
 
 ```text
-Follow the Quick start at https://github.com/wind127/window-guard-zonedeck to run one-click setup in a private folder, detect ZoneDeck, download and verify the portable edition if missing, start it if needed, and report the connection check exit code and program path without asking for my PIN.
+Follow the Quick start at https://github.com/wind127/window-guard-zonedeck to verify and extract the v1.3.0 OneClick ZIP in an empty private folder, run setup to detect ZoneDeck, download and verify the portable edition if missing, start it if needed, and report the connection check exit code and program path without asking for my PIN.
 ```
 
 Setup uses Windows PowerShell 5.1, included with **Windows 10 or 11 x64**. You can start without Window Guard, ZoneDeck or Python installed. Setup requires neither administrator privileges nor a PIN.
 
-1. Download the [repository ZIP](https://github.com/wind127/window-guard-zonedeck/archive/refs/heads/main.zip) and extract it to a private, writable folder outside synced storage. You can also use an extracted portable build that includes the setup scripts.
-2. Double-click **`Deploy.cmd`**. Setup downloads and verifies missing programs from GitHub, reuses a running ZoneDeck or starts the copy it finds, then checks the connection. ZoneDeck may open its first-run wizard.
-3. **Exit code `0`** means the tray components and ZoneDeck connection are ready. Setup displays the path to `WindowGuardZD.exe` and stops before enabling protection.
+These links become available when [v1.3.0](https://github.com/wind127/window-guard-zonedeck/releases/tag/v1.3.0) is published. Choose one ZIP.
 
-**Already have the v1.2.0 portable ZIP?** That release predates the setup scripts. Copy both `Deploy.cmd` and `deploy.ps1` from the repository next to your existing `WindowGuardZD.exe`, then double-click `Deploy.cmd`.
+- [OneClick ZIP (recommended)](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.3.0/WindowGuardZD-1.3.0-OneClick.zip) downloads and verifies the full package as needed.
+- [Full portable ZIP for Windows x64](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.3.0/WindowGuardZD-1.3.0-windows-x64.zip) includes the app and setup scripts. Setup still needs Internet access if ZoneDeck is missing.
+
+To [verify either ZIP manually](#verify-a-zip-manually) before extracting, download [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.3.0/SHA256SUMS.txt).
+
+1. In File Explorer, right-click the ZIP and choose **Extract All**. Use an empty, private, writable folder outside synced storage.
+2. Open the extracted folder and double-click **`Deploy.cmd`**. You can also run it from the root of a source checkout. Setup reuses a running ZoneDeck or finds and starts an existing copy. If missing, it downloads and verifies the portable edition first. ZoneDeck may open its first-run wizard.
+3. **Exit code `0`** means the tray components and ZoneDeck connection are ready. Setup prints the path to `WindowGuardZD.exe`. You decide when to enable protection.
+
+**Upgrading from v1.2.0 or earlier?** You can keep using the old copy. Setup leaves existing programs and settings in place. Deploy into a new empty folder. After the check passes, exit the old version and back up its entire `data/` folder. Before starting the new version, copy this backup next to the new `WindowGuardZD.exe` to keep your PIN, app list and activity history.
 
 **To enable protection**, configure a workspace you can hide in ZoneDeck. Exit upstream Window Guard if running, then double-click `WindowGuardZD.exe`. On first launch, an existing Window Guard profile supplies a copy of your app list and PIN verifier. Otherwise the list is empty and you set your own PIN.
-
-**Upgrading from a previous ZoneDeck edition?** After the check passes, exit the old version and back up its entire `data/` folder. Before starting the new version, copy `data/` next to the new `WindowGuardZD.exe` to keep your PIN, app list and activity history.
 
 ### Try it with a non-sensitive window
 
@@ -55,7 +60,9 @@ This is a visual privacy aid for short breaks. A window may flash briefly, and a
 
 ## Setup options and troubleshooting
 
-Setup looks for the app next to the scripts and in `WindowGuardZD\`. If missing, it downloads the v1.2.0 ZIP and `SHA256SUMS.txt`, verifies the archive and extracts it into `WindowGuardZD\`. It checks installed and common portable locations for ZoneDeck. If none is found, it downloads [ZoneDeck 4.0.0 portable](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0), verifies the SHA-256 checksum and extracts it into `ZoneDeck\` next to `WindowGuardZD.exe`.
+Setup looks for the app next to the scripts and in `WindowGuardZD\`. If missing, it downloads the full v1.3.0 ZIP and `SHA256SUMS.txt` from the release page. It requires exactly one checksum matching the ZIP filename, verifies the archive, then checks `WindowGuardZD.exe` and the contents of `_internal\` against the digest pinned in the script.
+
+Setup checks installed and common portable locations for ZoneDeck. If none is found, it downloads [ZoneDeck 4.0.0 portable](https://github.com/IvanHanloth/ZoneDeck/releases/tag/v4.0.0), verifies the SHA-256 checksum and extracts it into `ZoneDeck\` next to `WindowGuardZD.exe`.
 
 If ZoneDeck is running but unresponsive, setup retries without starting a second instance. Discovery skips incomplete or unverified copies. Before launch, setup checks both `ZoneDeck.exe` and `config.exe` against the official 4.0.0 hashes or accepts signed 4.x updates from the same publisher. An invalid explicit path or an occupied download destination stops setup without overwriting existing files.
 
@@ -81,17 +88,19 @@ Run this command in the folder containing `WindowGuardZD.exe`. The check runs wi
 (Start-Process .\WindowGuardZD.exe -ArgumentList "--check","--require-zone" -Wait -PassThru -WindowStyle Hidden).ExitCode
 ```
 
-### Download v1.2.0 manually
+### Verify a ZIP manually
 
-Download the [portable Windows x64 ZIP](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.2.0/WindowGuardZD-1.2.0-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/wind127/window-guard-zonedeck/releases/download/v1.2.0/SHA256SUMS.txt) into the same empty folder. This build is unsigned. Windows may display an unknown publisher warning. Open PowerShell there to verify the archive, extract it and enter the app folder for the read-only check above.
+Save your ZIP and `SHA256SUMS.txt` together and open PowerShell in that folder. For the full package, change the filename on the first line to `WindowGuardZD-1.3.0-windows-x64.zip`. Extract only after you see `SHA-256 OK`. The app is unsigned and Windows may display an unknown publisher warning.
 
 ```powershell
-$zip = "WindowGuardZD-1.2.0-windows-x64.zip"
-$expected = (Get-Content .\SHA256SUMS.txt -First 1).Split(" ")[0]
-if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw "SHA-256 mismatch" }
-if (Test-Path .\WindowGuardZD) { throw "Choose an empty directory" }
-Expand-Archive -LiteralPath $zip -DestinationPath .
-Set-Location .\WindowGuardZD
+$zip = "WindowGuardZD-1.3.0-OneClick.zip"
+& {
+    $rows = @(Get-Content -LiteralPath .\SHA256SUMS.txt -ErrorAction Stop | Where-Object { ($_ -split '\s+', 2)[1] -eq $zip })
+    if ($rows.Count -ne 1) { throw "Expected one checksum for $zip" }
+    $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash
+    if ($hash -ne ($rows[0] -split '\s+')[0]) { throw "SHA-256 mismatch" }
+    "SHA-256 OK"
+}
 ```
 
 ## Run from source

@@ -17,9 +17,17 @@ if (Test-Path -LiteralPath "$BuildRoot\dist\WindowGuardZD"){throw 'Choose a fres
 if ($LASTEXITCODE) {throw 'Unit test failure'}
 & $Python -B -X utf8 -c "import sys,os; from test_desktop import run_isolated; r=run_isolated([sys.executable,'-B','test_isolated_ui.py'],os.environ.copy()); print(r.stdout,r.stderr); sys.exit(r.returncode)"
 if ($LASTEXITCODE) {throw 'Isolated GUI test failure'}
-$spec=Join-Path $BuildRoot 'spec'
-$null=New-Item -ItemType Directory -Path $spec -Force
-& $Python -B -m PyInstaller --log-level WARN --name WindowGuardZD --onedir --windowed --noupx --icon "$PSScriptRoot\assets\window_guard.ico" --add-data "$PSScriptRoot\assets;assets" --hidden-import pystray._win32 --workpath "$BuildRoot\work" --specpath $spec --distpath "$BuildRoot\dist" "$PSScriptRoot\linked_guard.py"
+# Keep DLLs belonging to unrelated applications out of the portable package.
+$interpreter=(Get-Command -Name $Python -CommandType Application -ErrorAction Stop).Source
+$savedPath,$savedEpoch,$savedSeed=$env:PATH,$env:SOURCE_DATE_EPOCH,$env:PYTHONHASHSEED
+try {
+  $env:PATH="$(Split-Path -Parent $interpreter);$env:SystemRoot\System32;$env:SystemRoot"
+  $env:SOURCE_DATE_EPOCH='1798356090'
+  $env:PYTHONHASHSEED='0'
+  & $interpreter -B -m PyInstaller --log-level WARN --workpath "$BuildRoot\work" --distpath "$BuildRoot\dist" "$PSScriptRoot\WindowGuardZD.spec"
+} finally {
+  $env:PATH,$env:SOURCE_DATE_EPOCH,$env:PYTHONHASHSEED=$savedPath,$savedEpoch,$savedSeed
+}
 if($LASTEXITCODE){throw 'Build failure'}
 $dest=Join-Path $BuildRoot 'dist\WindowGuardZD'
 Copy-Item -LiteralPath "$PSScriptRoot\LICENSE" -Destination $dest

@@ -24,6 +24,7 @@ venv/
 build/
 dist/
 *.spec
+!WindowGuardZD.spec
 *.exe
 *.zip
 *.7z

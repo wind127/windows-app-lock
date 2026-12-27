@@ -113,11 +113,19 @@ function Test-PortableInstall {
         $fixtureManifest = "$hash  other.zip"
         Assert-Rejected { Install-Portable $temp WindowGuardZD $url $hash -CheckManifest } 'SHA256SUMS*'
         Assert-Rejected { Install-Portable $temp WindowGuardZD $url ('0' * 64) } 'SHA-256 mismatch*'
-        $fixtureManifest = "$hash  fixture.zip"
-        $guard = Install-Portable $temp WindowGuardZD $url $hash -CheckManifest 6>$null
+        $fixtureManifest = "$hash  fixture.zip" + [char]10 + "$hash  fixture.zip"
+        Assert-Rejected { Install-Portable $temp WindowGuardZD $url -CheckManifest } 'SHA256SUMS*'
+        $fixtureManifest = "$hash  other.zip" + [char]10 + "$hash  fixture.zip"
+        Assert-Rejected { Install-Portable $temp WindowGuardZD $url -CheckManifest -PayloadHash $hash } 'Unexpected Window Guard build*'
+        $guard = Install-Portable $temp WindowGuardZD $url -CheckManifest 6>$null
         if ([IO.File]::ReadAllText($guard) -ne 'fixture') { throw 'Unexpected archive contents' }
         if ((Invoke-GuardCheck $guard) -ne 2) { throw 'Missing _internal was not detected' }
         Assert-Rejected { Get-GuardExecutable $temp } 'Unexpected Window Guard build*'
+        $fakeRoot = [IO.Path]::GetDirectoryName($guard)
+        $lib = [IO.Directory]::CreateDirectory((Join-Path $fakeRoot '_internal')).FullName
+        $before = Get-GuardPayloadHash $fakeRoot
+        [IO.File]::WriteAllText((Join-Path $lib 'added.dll'), 'fixture')
+        if ((Get-GuardPayloadHash $fakeRoot) -eq $before) { throw 'Runtime change went unnoticed' }
         Assert-Rejected { Install-Portable $temp WindowGuardZD $url $hash } 'Incomplete or occupied*'
         if ((Get-ChildItem -LiteralPath $temp -Filter '.deploy-*' -Force)) { throw 'Staging directory left behind' }
 

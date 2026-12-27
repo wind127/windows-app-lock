@@ -26,7 +26,7 @@ from guard_ui import (Theme, StatusTable, ACCENT, BG, PAPER, DIM, INK, GREEN, RE
                       AMBER, SOFT, LINE, RAIL, icons_ready)
 
 TITLE='Window Guard · ZoneDeck 联动版'
-VERSION='1.2.0'
+VERSION='1.3.0'
 DENY={'explorer.exe','windowguard.exe','windowguardzd.exe','zonedeck.exe','config.exe',
       'taskmgr.exe','winlogon.exe','dwm.exe','csrss.exe','shellexperiencehost.exe','applicationframehost.exe',
       'powershell.exe','pwsh.exe','cmd.exe','conhost.exe','sihost.exe','systemsettings.exe','securityhealthsystray.exe'}

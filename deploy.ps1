@@ -37,8 +37,29 @@ function Save-ReleaseFile([Uri]$Uri, [string]$Path) {
     } finally { $client.Dispose() }
 }
 
+function Get-GuardPayloadHash([string]$Folder) {
+    # Pin all executable code independently of the ZIP that includes this script.
+    $root = [IO.Path]::GetFullPath($Folder).TrimEnd('\') + '\'
+    $internal = Join-Path $root '_internal'
+    if (![IO.Directory]::Exists($internal)) { throw 'Unexpected Window Guard build: missing _internal.' }
+    [string[]]$files = @((Join-Path $root 'WindowGuardZD.exe')) + [IO.Directory]::GetFiles($internal, '*', 'AllDirectories')
+    [Array]::Sort($files, [StringComparer]::Ordinal)
+    $index = [Text.StringBuilder]::new()
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($path in $files) {
+            $stream = [IO.File]::OpenRead($path)
+            try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)) }
+            finally { $stream.Dispose() }
+            $null = $index.Append($path.Substring($root.Length)).Append([char]0).Append($digest).Append([char]10)
+        }
+        return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($index.ToString()))).Replace('-', '')
+    } finally { $sha.Dispose() }
+}
+
 function Install-Portable {
-    param([string]$Parent, [string]$Name, [string]$Uri, [string]$Sha256, [switch]$CheckManifest)
+    param([string]$Parent, [string]$Name, [string]$Uri, [string]$Sha256,
+          [switch]$CheckManifest, [string]$PayloadHash)
 
     $dest = Join-Path $Parent $Name
     if (Test-Path -LiteralPath $dest) {
@@ -54,10 +75,14 @@ function Install-Portable {
             $manifest = Join-Path $stage 'SHA256SUMS.txt'
             $sumsUri = [Uri]::new([Uri]$Uri, 'SHA256SUMS.txt')
             Save-ReleaseFile -Uri $sumsUri -Path $manifest
-            $pattern = '^' + $Sha256 + '\s+\*?' + [regex]::Escape($file) + '$'
-            if (!(Get-Content -LiteralPath $manifest -Encoding UTF8 | Where-Object { $_ -match $pattern })) {
-                throw "SHA256SUMS.txt does not match the pinned release of $file."
+            $pattern = '^([0-9a-fA-F]{64})\s+\*?' + [regex]::Escape($file) + '$'
+            $entries = @(foreach ($line in [IO.File]::ReadAllLines($manifest)) {
+                if ($line -cmatch $pattern) { $Matches[1] }
+            })
+            if ($entries.Count -ne 1 -or ($Sha256 -and $Sha256 -ne $entries[0])) {
+                throw "SHA256SUMS.txt must contain exactly one matching entry for $file."
             }
+            $Sha256 = $entries[0]
         }
         Save-ReleaseFile -Uri $Uri -Path $zip
         if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $Sha256) {
@@ -72,6 +97,9 @@ function Install-Portable {
         if (!(Test-Path -LiteralPath (Join-Path $folder "$Name.exe") -PathType Leaf)) {
             throw "Missing $Name.exe in $file."
         }
+        if ($PayloadHash -and (Get-GuardPayloadHash $folder) -ne $PayloadHash) {
+            throw 'Unexpected Window Guard build. The executable or runtime files do not match.'
+        }
         [IO.Directory]::Move($folder, $dest)
     } finally {
         # This invocation owns only the randomly named staging directory.
@@ -85,16 +113,16 @@ function Get-GuardExecutable([string]$Root) {
     # only reuse the pinned release installed in the child directory.
     $bundled = Join-Path $Root 'WindowGuardZD.exe'
     if (Test-Path -LiteralPath $bundled -PathType Leaf) { return $bundled }
+    $payload = '420c6218193410bcc8d3f50f7a7bdb9629262ce24211c17bc95ee862a3c3dad2'
     $cached = Join-Path $Root 'WindowGuardZD\WindowGuardZD.exe'
     if (Test-Path -LiteralPath $cached -PathType Leaf) {
-        if ((Get-FileHash -LiteralPath $cached -Algorithm SHA256).Hash -ne '7e60509f203cd602b5ca9237fe043bf4ffc2b3cd3c6536e8d6a1e05b27e33dd7') {
+        if ((Get-GuardPayloadHash ([IO.Path]::GetDirectoryName($cached))) -ne $payload) {
             throw "Unexpected Window Guard build. Keep your data and use a fresh folder: $cached"
         }
         return $cached
     }
-    $url = 'https://github.com/wind127/window-guard-zonedeck/releases/download/v1.2.0/WindowGuardZD-1.2.0-windows-x64.zip'
-    $hash = '98b0df5648ca066691f149a89d41110b335694e785db8f25d599d08ea3ddfc36'
-    return Install-Portable -Parent $Root -Name WindowGuardZD -Uri $url -Sha256 $hash -CheckManifest
+    $url = 'https://github.com/wind127/window-guard-zonedeck/releases/download/v1.3.0/WindowGuardZD-1.3.0-windows-x64.zip'
+    return Install-Portable -Parent $Root -Name WindowGuardZD -Uri $url -CheckManifest -PayloadHash $payload
 }
 
 function Start-PortableProcess([string]$Path, [string]$Arguments = '') {
