@@ -17,6 +17,7 @@ from tkinter import ttk, messagebox
 import window_guard as wg
 from desktop_windows import DesktopWindows
 from guard_history import History
+from guard_i18n import I18n, LANGUAGES, valid_language
 from protection import Protection
 from desktop_controls import DesktopControls, HOTKEYS
 
@@ -26,7 +27,7 @@ from guard_ui import (Theme, StatusTable, ACCENT, BG, PAPER, DIM, INK, GREEN, RE
                       AMBER, SOFT, LINE, RAIL, icons_ready)
 
 TITLE='Window Guard'
-VERSION='2.0.1+local.1'
+VERSION='2.0.1+local.2'
 DENY={'explorer.exe','windowguard.exe','windowguardzd.exe',
       'taskmgr.exe','winlogon.exe','dwm.exe','csrss.exe','shellexperiencehost.exe','applicationframehost.exe',
       'powershell.exe','pwsh.exe','cmd.exe','conhost.exe','sihost.exe','systemsettings.exe','securityhealthsystray.exe'}
@@ -64,6 +65,8 @@ def load_local(folder, source):
     config={'pin':pin,'protected_apps':apps}
     if dest.exists() and data.get('hotkey') in HOTKEYS:
         config['hotkey']=data['hotkey']
+    if dest.exists() and 'language' in data:
+        config['language']=valid_language(data['language'])
     if not dest.exists():
         save_json(dest,config)
     return config
@@ -114,6 +117,7 @@ def _show_pin_window(win, field, width, scale):
 class StandaloneGuard:
     def __init__(self,root,folder,cfg,windows,tray=True):
         self.root,self.folder,self.cfg=root,Path(folder),cfg
+        self.tr = I18n(cfg.get('language', 'auto'))
         self.windows=windows
         self.history=History(self.folder/'history')
         self.lock_path=self.folder/'state.json'
@@ -175,7 +179,7 @@ class StandaloneGuard:
         root.title(TITLE)
         wg.apply_window_icon(root)
         root.configure(bg=BG)
-        self.view = v = Theme(root)
+        self.view = v = Theme(root, self.tr)
         p = v.px
         center(root, 856, 548)
         root.minsize(min(p(748), root.winfo_screenwidth()-32),
@@ -186,7 +190,7 @@ class StandaloneGuard:
         rail.pack_propagate(False)
         tk.Frame(root, bg=LINE, width=1).pack(side='left', fill='y')
         brand = ttk.Frame(rail, style='Rail.TFrame')
-        brand.pack(fill='x', padx=p(16), pady=(p(24), p(28)))
+        brand.pack(fill='x', padx=p(16), pady=(p(20), p(20)))
         v.label(brand, image=v.icon('shield', PAPER, 36, ACCENT), bg=RAIL).pack(side='left', padx=(0,p(8)))
         v.label(brand, 'Window Guard', 14, INK, True, RAIL).pack(anchor='w')
         v.label(brand, f'v{VERSION}', 12, DIM, bg=RAIL).pack(anchor='w')
@@ -197,13 +201,17 @@ class StandaloneGuard:
             self.navigation.append(button)
         self.indicator = tk.Frame(rail, bg=ACCENT)
         tools = ttk.Frame(rail, style='Rail.TFrame')
-        tools.pack(side='bottom', fill='x', padx=p(12), pady=p(16))
+        tools.pack(side='bottom', fill='x', padx=p(12), pady=p(12))
+        v.label(tools, '语言', 12, DIM, bg=RAIL).pack(anchor='w', padx=p(8))
+        self.language_box = ttk.Combobox(tools, state='readonly', width=14, font=v.font(13))
+        self.language_box.pack(fill='x', padx=p(8), pady=(p(5),p(10)))
+        self.language_box.bind('<<ComboboxSelected>>',self.change_language)
         v.label(tools, '全局快捷键', 12, DIM, bg=RAIL).pack(anchor='w', padx=p(8))
-        self.hotkey_var = tk.StringVar(value=self.hotkey_name)
-        self.hotkey_box = ttk.Combobox(tools, textvariable=self.hotkey_var, values=HOTKEYS,
+        self.hotkey_box = ttk.Combobox(tools,
                                        state='disabled', width=14, font=v.font(13))
-        self.hotkey_box.pack(fill='x', padx=p(8), pady=(p(6),p(14)))
+        self.hotkey_box.pack(fill='x', padx=p(8), pady=(p(5),p(12)))
         self.hotkey_box.bind('<<ComboboxSelected>>',self.change_hotkey)
+        self._localize_choices(HOTKEYS.index(self.hotkey_name))
         tk.Frame(tools, height=1, bg=LINE).pack(fill='x', padx=p(4), pady=(0,p(8)))
         self.pin_button = v.button(tools, '设置 PIN', self.set_pin, 'Rail', 'key')
         self.pin_button.pack(fill='x')
@@ -221,8 +229,8 @@ class StandaloneGuard:
         self.book = ttk.Notebook(main, takefocus=False)
         self.book.pack(fill='both', expand=True)
         rules, events = ttk.Frame(self.book), ttk.Frame(self.book)
-        self.book.add(rules, text='保护应用')
-        self.book.add(events, text='触发记录')
+        self.book.add(rules, text=self.tr('保护应用'))
+        self.book.add(events, text=self.tr('触发记录'))
         self.book.bind('<<NotebookTabChanged>>', self._page_changed)
 
         header = ttk.Frame(rules)
@@ -239,7 +247,8 @@ class StandaloneGuard:
             side='left', padx=(0,p(12)))
         self.state = tk.StringVar()
         v.label(summary, size=17, color=GREEN, bold=True, bg=SOFT, textvariable=self.state).pack(anchor='w')
-        self.instructions = v.label(summary, size=13, color=DIM, bg=SOFT)
+        self.instructions = v.label(summary, size=13, color=DIM, bg=SOFT,
+                                    justify='left', wraplength=p(302))
         self.instructions.pack(anchor='w', pady=(p(4),0))
         panel = ttk.Frame(rules, style='Panel.TFrame', padding=(p(12),p(12)))
         panel.pack(fill='both', expand=True)
@@ -295,7 +304,7 @@ class StandaloneGuard:
         for label, button in self.filters.items():
             button.configure(style='Selected.TButton' if key == label else 'Filter.TButton')
         rows = [r for r in self.recent_events if key == '全部' or r['result'] == key]
-        self.match_count.configure(text=f'{len(rows)} 条')
+        self.match_count.configure(text=self.tr('{count} 条', count=len(rows)))
         self.history_list.empty_text = '暂无触发记录' if key == '全部' else '没有符合筛选条件的记录'
         self.history_list.show_events(rows)
         if reset:
@@ -322,29 +331,30 @@ class StandaloneGuard:
     def refresh_buttons(self,event=None):
         selected=self.apps_list.selection()
         name=selected[0] if selected else None
-        self.selection_hint.configure(text='已选择 1 个应用' if name else
-            '选择应用后可移除' if self.guard.apps else '点击「添加应用」开始设置')
+        self.selection_hint.configure(text=self.tr('已选择 1 个应用' if name else
+            '选择应用后可移除' if self.guard.apps else '点击「添加应用」开始设置'))
         self._enable(self.remove_button,name in self.guard.apps)
         self._enable(self.unlock_button,bool(self.guard.armed))
         self._enable(self.lock_button,bool(self.guard.apps and self.guard.pin))
-        self.pin_button.configure(text='更改 PIN' if self.guard.pin else '设置 PIN')
+        self.pin_button.configure(text=self.tr('更改 PIN' if self.guard.pin else '设置 PIN'))
 
     def refresh(self):
         if self.closing:
             return
         self._paint=False
-        self.state.set(f'已上锁 {len(self.guard.armed)} / {len(self.guard.apps)}')
+        self.state.set(self.tr('已上锁 {locked} / {total}', locked=len(self.guard.armed),
+                               total=len(self.guard.apps)))
         if not self.guard.pin:
-            self.state.set('先设置 PIN')
+            self.state.set(self.tr('先设置 PIN'))
             hint = '设置后即可隐藏并锁定应用。'
         elif not self.guard.apps:
-            self.state.set('添加要保护的应用')
+            self.state.set(self.tr('添加要保护的应用'))
             hint = '从正在运行的程序中选择。'
         elif self.guard.all_locked:
             hint = '再次单击托盘图标，输入一次 PIN 恢复。'
         else:
             hint = '单击托盘图标或按快捷键隐藏并上锁。'
-        self.instructions.configure(text=hint)
+        self.instructions.configure(text=self.tr(hint))
         self.apps_list.show_apps(self.guard,self.windows.running)
         self.refresh_buttons()
         if self._dirty_history and self.book.index('current')==1:
@@ -352,28 +362,60 @@ class StandaloneGuard:
             self.recent_events = self.history.recent()
             self.filter_events(self.result_filter, reset=False)
         if not self.guard.pin:
-            msg='请先设置 PIN，再使用静默上锁。'
+            text=self.tr('请先设置 PIN，再使用静默上锁。')
         elif not self.guard.apps:
-            msg='打开要保护的程序，然后选择「添加应用」。'
+            text=self.tr('打开要保护的程序，然后选择「添加应用」。')
         elif self.book.index('current')==1:
-            msg='记录仅保存在本机，不含 PIN 或窗口标题。'
+            text=self.tr('记录仅保存在本机，不含 PIN 或窗口标题。')
         else:
-            shortcut = f'快捷键 {self.active_key}。' if self.active_key!=HOTKEYS[-1] else ''
-            msg=shortcut+'双击托盘图标打开设置。'
-        alert='有窗口未能隐藏，请检查应用权限。' if self.hide_warning else self.warning or self.key_warning
-        self.status.set(' '+(alert or msg))
+            text=self.tr('双击托盘图标打开设置。')
+            if self.active_key!=HOTKEYS[-1]:
+                gap = ' ' if self.tr.language == 'en' else ''
+                text = self.tr('快捷键 {key}。', key=self.active_key) + gap + text
+        alert = self.tr('有窗口未能隐藏，请检查应用权限。' if self.hide_warning else self.warning)
+        if not alert and self.key_warning:
+            alert = self.tr('{name} 注册失败，可能已被占用。请改选快捷键。', name=self.key_warning)
+        self.status.set(' '+(alert or text))
         tone=RED if alert else DIM
         self.status_label.configure(fg=tone,image=self.view.icon('info',tone,16))
 
     def setup_tray(self):
-        self.tray=DesktopControls(wg.tray_image(), self.jobs, self.hotkey_name)
+        self.tray=DesktopControls(wg.tray_image(), self.jobs, self.hotkey_name, tr=self.tr)
         self.tray_thread=threading.Thread(target=self.tray.run,daemon=True,name='GuardTray')
         self.tray_thread.start()
 
-    def change_hotkey(self,event=None):
+    def _localize_choices(self, hotkey_index):
+        # Only the display labels change. Persist the language and hotkey IDs.
+        self.language_box.configure(values=(self.tr('跟随系统'), '简体中文', 'English'))
+        self.language_box.current(LANGUAGES.index(self.tr.preference))
+        self.hotkey_box.configure(values=tuple(self.tr(key) for key in HOTKEYS))
+        self.hotkey_box.current(hotkey_index)
+
+    def change_language(self, event=None):
+        index = self.language_box.current()
+        if index < 0:
+            return
+        choice = LANGUAGES[index]
+        if choice != self.tr.preference and not self.save_cfg(language=choice):
+            self.language_box.current(LANGUAGES.index(self.tr.preference))
+            return
+        self.tr.set_language(choice)
+        self._localize_choices(self.hotkey_box.current())
+        self.view.retranslate()
+        self.book.tab(0, text=self.tr('保护应用'))
+        self.book.tab(1, text=self.tr('触发记录'))
+        self.filter_events(self.result_filter, reset=False)
+        self.refresh()
+        if self.prompt is not None:
+            self._localize_prompt()
         if self.tray:
+            self.tray.refresh_language()
+
+    def change_hotkey(self,event=None):
+        index = self.hotkey_box.current()
+        if self.tray and index >= 0:
             self.hotkey_box.configure(state='disabled')
-            self.tray.change_hotkey(self.hotkey_var.get())
+            self.tray.change_hotkey(HOTKEYS[index])
 
     def hotkey_result(self,name,ok):
         if ok:
@@ -382,9 +424,9 @@ class StandaloneGuard:
             if name!=self.hotkey_name and self.save_cfg(hotkey=name):
                 self.hotkey_name=name
         else:
-            self.key_warning=f'{name} 注册失败，可能已被占用。请改选快捷键。'
+            self.key_warning=name
             self.show()
-        self.hotkey_var.set(self.active_key)
+        self.hotkey_box.current(HOTKEYS.index(self.active_key))
         self.hotkey_box.configure(state='readonly' if self.tray else 'disabled')
         self._paint=True
 
@@ -402,8 +444,11 @@ class StandaloneGuard:
             self.root.iconify()
 
     def open_history(self):
-        self.history.folder.mkdir(parents=True,exist_ok=True)
-        os.startfile(self.history.folder)
+        try:
+            self.history.folder.mkdir(parents=True,exist_ok=True)
+            os.startfile(self.history.folder)
+        except OSError:
+            messagebox.showerror(TITLE,self.tr('无法打开日志目录。'),parent=self.root)
 
     def _dispatch(self,job):
         if self.closing:
@@ -411,7 +456,7 @@ class StandaloneGuard:
         if job=='no_tray':
             self.tray=None
             self.active_key=HOTKEYS[-1]
-            self.hotkey_var.set(self.active_key)
+            self.hotkey_box.current(HOTKEYS.index(self.active_key))
             self.hotkey_box.configure(state='disabled')
             self.warning='托盘暂不可用，已显示主界面。'
             self.show()
@@ -475,7 +520,7 @@ class StandaloneGuard:
                 self.refresh()
         except (OSError,ValueError,tk.TclError,RuntimeError,KeyError):
             self.warning='监控异常，请检查窗口保护状态。'
-            self.status.set(self.warning)
+            self.status.set(self.tr(self.warning))
             if not getattr(self,'_reported_error',False):
                 self.record('系统','运行状态','监控异常')
                 self._reported_error=True
@@ -494,6 +539,18 @@ class StandaloneGuard:
         return (self.epoch!=self.guard.revision or
                 self.prompt_scope!=self.guard.armed)
 
+    def _localize_prompt(self):
+        # Keep the same entry, validation state and lock scope on a language change.
+        self.prompt.title(self.tr('验证身份 · Window Guard'))
+        self.prompt_hint.configure(text=self.tr('输入一次 PIN，解锁 {count} 个应用。',
+                                                count=len(self.prompt_scope)))
+        self.auth_text.set(self.tr(self.auth_message, **self.auth_args))
+
+    def _auth_message(self, message, color, **args):
+        self.auth_message, self.auth_args = message, args
+        self.auth_label.configure(fg=color)
+        self.auth_text.set(self.tr(message, **args))
+
     def update_prompt(self):
         target=self.guard.pending[0] if self.guard.pending else None
         if self.current!=target or (self.prompt is not None and self._scope_changed()):
@@ -503,7 +560,6 @@ class StandaloneGuard:
             self.epoch=self.guard.revision
             self.prompt_scope=frozenset(self.guard.armed)
             w=self.prompt=_pin_window(self.root)
-            w.title('验证身份 · Window Guard')
             w.resizable(False,False)
             w.attributes('-topmost',True)
             w.protocol('WM_DELETE_WINDOW',self.dismiss)
@@ -513,11 +569,14 @@ class StandaloneGuard:
             frame.pack(fill='both', expand=True)
             v.label(frame, image=v.icon('shield', ACCENT, 48, SOFT), bg=PAPER).pack()
             v.label(frame, '解锁全部应用', 19, INK, True, PAPER).pack(pady=(p(12),p(6)))
-            v.label(frame, f'输入一次 PIN，解锁 {len(self.prompt_scope)} 个应用。', 13, DIM, bg=PAPER).pack()
+            self.prompt_hint = v.label(frame, size=13, color=DIM, bg=PAPER,
+                                       wraplength=p(332), justify='center', anchor='center')
+            self.prompt_hint.pack()
             self.pin_entry = ttk.Entry(frame, style='Guard.TEntry', show='●',
                                        font=v.font(18), justify='center')
             self.pin_entry.pack(fill='x', pady=(p(18),p(8)))
-            self.auth_text = tk.StringVar(value='仅恢复由 Window Guard 隐藏的窗口。')
+            self.auth_text = tk.StringVar()
+            self.auth_message, self.auth_args = '仅恢复由 Window Guard 隐藏的窗口。', {}
             self.auth_label = v.label(frame, textvariable=self.auth_text, size=13, color=DIM,
                                       bg=PAPER, wraplength=p(332), justify='center', anchor='center')
             self.auth_label.pack(fill='x')
@@ -531,17 +590,17 @@ class StandaloneGuard:
             self.confirm.grid(row=0, column=1, sticky='ew', padx=(p(6),0))
             w.bind('<Return>',lambda e:self.submit())
             w.bind('<Escape>',lambda e:self.dismiss())
+            self._localize_prompt()
             _show_pin_window(w,self.pin_entry,396,v.scale)
         if self.prompt is not None:
             seconds=ceil(self.guard.until-monotonic())
             if seconds>0:
-                self.auth_label.configure(fg=AMBER)
-                self.auth_text.set(f'尝试次数过多，请在 {seconds} 秒后重试。')
+                if self.auth_args.get('seconds') != seconds:
+                    self._auth_message('尝试次数过多，请在 {seconds} 秒后重试。',AMBER,seconds=seconds)
                 self.confirm.state(['disabled'])
             elif self.confirm.instate(['disabled']):
-                self.auth_label.configure(fg=DIM)
                 self.confirm.state(['!disabled'])
-                self.auth_text.set('可以重新输入 PIN。')
+                self._auth_message('可以重新输入 PIN。',DIM)
 
     def submit(self):
         if not self.current or self.guard.until>monotonic():
@@ -554,8 +613,7 @@ class StandaloneGuard:
         if self.guard.verify(self.current,code)=='成功':
             self.hide_warning=False
         else:
-            self.auth_label.configure(fg=RED)
-            self.auth_text.set('PIN 不正确，应用仍处于锁定状态。')
+            self._auth_message('PIN 不正确，应用仍处于锁定状态。', RED)
             self.pin_entry.focus_set()
         self.update_prompt()
 
@@ -579,7 +637,7 @@ class StandaloneGuard:
         if not self.guard.pin:
             return True
         if self.guard.until>monotonic():
-            self.status.set('尝试次数过多，请稍后重试。')
+            self.status.set(self.tr('尝试次数过多，请稍后重试。'))
             return False
         self._busy=True
         try:
@@ -588,7 +646,7 @@ class StandaloneGuard:
                 self.record('系统','身份验证','已取消')
                 return False
             if self.guard.authenticate('系统',secret)!='成功':
-                messagebox.showwarning(TITLE,'PIN 不正确或尝试过于频繁。',parent=self.root)
+                messagebox.showwarning(TITLE,self.tr('PIN 不正确或尝试过于频繁。'),parent=self.root)
                 return False
             return True
         finally:
@@ -599,7 +657,7 @@ class StandaloneGuard:
         try:
             save_json(self.folder/'config.json',data)
         except OSError:
-            messagebox.showerror(TITLE,'保存失败，请检查目录权限。',parent=self.root)
+            messagebox.showerror(TITLE,self.tr('保存失败，请检查目录权限。'),parent=self.root)
             return False
         self.cfg=data
         self._paint=True
@@ -612,16 +670,16 @@ class StandaloneGuard:
         if first is None:
             return
         if not first.isascii() or not first.isdigit() or not 4<=len(first)<=12:
-            messagebox.showwarning(TITLE,'PIN 必须为 4 至 12 位数字。',parent=self.root)
+            messagebox.showwarning(TITLE,self.tr('PIN 必须为 4 至 12 位数字。'),parent=self.root)
             return
         confirm=self.ask_pin('确认新 PIN','请再输入一次刚才设置的 PIN。')
         if confirm!=first:
-            messagebox.showwarning(TITLE,'两次输入不一致，未保存。',parent=self.root)
+            messagebox.showwarning(TITLE,self.tr('两次输入不一致，未保存。'),parent=self.root)
             return
         pin=wg.make_pin(first)
         if self.save_cfg(pin=pin):
             self.guard.pin=pin
-            self.status.set('已更新 Window Guard PIN。')
+            self.status.set(self.tr('已更新 Window Guard PIN。'))
 
     def ask_pin(self,title,description):
         """Keep management prompts modal, like the standard Tk password dialog."""
@@ -634,7 +692,8 @@ class StandaloneGuard:
         body=ttk.Frame(w,style='Paper.TFrame',padding=(p(24),p(21)))
         body.pack(fill='both',expand=True)
         v.label(body,title,18,INK,True,bg=PAPER).pack(anchor='w')
-        v.label(body,description,13,DIM,bg=PAPER).pack(anchor='w',pady=(p(6),p(14)))
+        v.label(body,description,13,DIM,bg=PAPER,wraplength=p(332),justify='left').pack(
+            anchor='w',pady=(p(6),p(14)))
         field=ttk.Entry(body,style='Guard.TEntry',show='●',font=v.font(17),justify='center')
         field.pack(fill='x')
         row=ttk.Frame(body,style='Paper.TFrame')
@@ -663,10 +722,10 @@ class StandaloneGuard:
     def add_app(self,name,path):
         key=name.casefold()
         if not key.endswith('.exe') or key in DENY or key==Path(sys.executable).name.casefold():
-            messagebox.showwarning(TITLE,'此程序属于系统或保护工具，请选择普通应用。',parent=self.root)
+            messagebox.showwarning(TITLE,self.tr('此程序属于系统或保护工具，请选择普通应用。'),parent=self.root)
             return
         if key in {n.casefold() for n in self.guard.apps}:
-            self.status.set('此程序已在保护列表中。')
+            self.status.set(self.tr('此程序已在保护列表中。'))
             return
         if self.save_cfg(protected_apps=self.cfg['protected_apps']+[dict(name=name,path=path)]):
             self.guard.apps.append(name)
@@ -681,7 +740,8 @@ class StandaloneGuard:
         if not sel or not self.authorize():
             return
         app=sel[0]
-        if not messagebox.askyesno(TITLE,f'移除 {app} 的保护并恢复由本程序收起的窗口？',parent=self.root):
+        if not messagebox.askyesno(TITLE,self.tr('移除 {app} 的保护并恢复由本程序收起的窗口？',app=app),
+                                   parent=self.root):
             return
         if self.save_cfg(protected_apps=[a for a in self.cfg['protected_apps'] if a['name']!=app]):
             self.guard.release(app)
@@ -751,16 +811,18 @@ def main():
         ct.windll.shell32.SetCurrentProcessExplicitAppUserModelID('WindowGuard.Standalone')
         root=tk.Tk()
         root.withdraw()
+        tr=I18n()
         if any(pid!=os.getpid() and p['name'].casefold() in ('windowguard.exe','windowguardzd.exe')
                for pid,p in wg.processes().items()):
-            messagebox.showwarning(TITLE,'另一个版本的 Window Guard 正在运行。请先从它的托盘菜单退出。',parent=root)
+            messagebox.showwarning(TITLE,tr('另一个版本的 Window Guard 正在运行。请先从它的托盘菜单退出。'),parent=root)
             root.destroy()
             return 4
         try:
             cfg=load_local(folder,wg.CONFIG_FILE)
+            tr.set_language(cfg.get('language','auto'))
             ui=StandaloneGuard(root,folder,cfg,DesktopWindows(cfg['protected_apps']))
         except (ValueError,OSError,KeyError,TypeError,tk.TclError):
-            messagebox.showerror(TITLE,'无法读取或保存本地配置，请检查数据目录和应用配置。未覆盖损坏的文件。',parent=root)
+            messagebox.showerror(TITLE,tr('无法读取或保存本地配置，请检查数据目录和应用配置。未覆盖损坏的文件。'),parent=root)
             root.destroy()
             return 5
         if '--tray' not in sys.argv or not ui.tray or not ui.guard.pin or not ui.guard.apps:

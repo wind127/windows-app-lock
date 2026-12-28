@@ -15,6 +15,23 @@ from desktop_windows import DesktopWindows, suitable
 
 
 class Checks(unittest.TestCase):
+    def test_language_preference_only_overrides_defaults_in_the_local_profile(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        folder, source = home/'data', home/'reference.json'
+        guard.save_json(source, {'language': 'en'})
+        cfg = guard.load_local(folder, source)
+        self.assertNotIn('language', cfg)
+        for saved, expected in [('zh-CN', 'zh-CN'), ('en', 'en'), ('auto', 'auto'),
+                                ('unknown', 'auto'), ([], 'auto')]:
+            with self.subTest(saved=saved):
+                path = folder/'config.json'
+                guard.save_json(path, dict(cfg, hotkey=HOTKEYS[-1], language=saved))
+                before = path.read_bytes()
+                loaded = guard.load_local(folder, source)
+                self.assertEqual(expected, loaded['language'])
+                self.assertEqual(HOTKEYS[-1], loaded['hotkey'])
+                self.assertEqual(before, path.read_bytes())
+
     def test_fresh_start_has_no_default_pin_or_apps(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)

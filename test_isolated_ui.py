@@ -23,6 +23,100 @@ def require_isolated():
 
 @unittest.skipUnless(__name__=='__main__','Run with test_desktop.run_isolated')
 class RealWindow(unittest.TestCase):
+    def test_language_switch_keeps_lock_prompt_history_and_preferences(self):
+        require_isolated()
+        from unittest.mock import Mock, patch
+        from standalone_guard import StandaloneGuard, load_local, read_json, save_json, HOTKEYS
+        from guard_i18n import LANGUAGES
+        import window_guard as wg
+
+        folder = Path(tempfile.mkdtemp(prefix='guard-language-'))
+        path = folder/'config.json'
+        app = 'Sample.exe'
+        secret = str(100000 + secrets.randbelow(900000))
+        initial = dict(protected_apps=[dict(name=app, path='')], pin=wg.make_pin(secret),
+                       hotkey=HOTKEYS[-1])
+        save_json(path, initial)
+        original = path.read_bytes()
+        windows = Mock(running={app}, visible={}, events=[], hide_failures=[])
+        windows.snapshot.return_value = {}
+        root = tk.Tk()
+        root.withdraw()
+        with patch('guard_i18n.system_language', return_value='zh-CN'):
+            ui = StandaloneGuard(root, folder, load_local(folder, path), windows, tray=False)
+        self.addCleanup(ui.shutdown)
+        ui.show()
+        root.update()
+        self.assertEqual(original, path.read_bytes())
+        self.assertEqual('跟随系统', ui.language_box.get())
+        self.assertEqual('添加应用', ui.add_button.cget('text'))
+
+        def choose(language):
+            ui.language_box.current(LANGUAGES.index(language))
+            ui.language_box.event_generate('<<ComboboxSelected>>')
+            root.update()
+
+        ui.tray, ui.tray_thread = Mock(visible=True), Mock()
+        ui.hotkey_result(HOTKEYS[-1], True)
+        ui.apps_list.selection_set(app)
+        choose('en')
+        ui.tray.refresh_language.assert_called_once()
+        ui.tray.change_hotkey.assert_not_called()
+        self.assertEqual('Off', ui.hotkey_box.get())
+        self.assertEqual('Add app', ui.add_button.cget('text'))
+        self.assertEqual('Change PIN', ui.pin_button.cget('text'))
+        self.assertEqual('Application', ui.apps_list.heading('#0','text'))
+        self.assertEqual((app,), ui.apps_list.selection())
+        self.assertEqual('Running', ui.apps_list.item(app, 'values')[0].strip())
+        self.assertEqual(dict(initial, language='en'), read_json(path))
+        self.assertEqual('en', load_local(folder, path)['language'])
+        ui.change_hotkey()
+        ui.tray.change_hotkey.assert_called_once_with(HOTKEYS[-1])
+        ui.hotkey_result(HOTKEYS[-1], True)
+        with patch('standalone_guard.save_json', side_effect=OSError), \
+             patch('standalone_guard.messagebox.showerror') as error:
+            choose('zh-CN')
+            error.assert_called_once()
+        self.assertEqual('English', ui.language_box.get())
+        self.assertEqual('en', ui.tr.language)
+        self.assertEqual(dict(initial, language='en'), read_json(path))
+
+        ui.manual_lock()
+        ui.unlock_all()
+        root.update()
+        self.assertEqual('Unlock all', ui.confirm.cget('text'))
+        self.assertIn('1 app.', ui.prompt_hint.cget('text'))
+        ui.pin_entry.insert(0,'x')
+        ui.submit()
+        self.assertIn('Incorrect PIN', ui.auth_text.get())
+        ui.show()
+        ui.pin_entry.insert(0, secret)
+        prompt = ui.prompt
+        choose('zh-CN')
+        self.assertIs(prompt, ui.prompt)
+        self.assertIn('不正确', ui.auth_text.get())
+        self.assertEqual('解锁全部', ui.confirm.cget('text'))
+        self.assertEqual({app}, ui.guard.armed)
+        self.assertEqual([app], ui.guard.pending)
+        ui.submit()
+        self.assertIsNone(ui.prompt)
+        self.assertFalse(ui.guard.armed)
+        ui.book.select(1)
+        root.update()
+        ui.filter_events('成功')
+        events = ui.history.recent()
+        with patch('guard_i18n.system_language', return_value='en'):
+            choose('auto')
+        self.assertEqual('System default', ui.language_box.get())
+        self.assertEqual('Event', ui.history_list.heading('事件','text'))
+        self.assertEqual('成功', ui.result_filter)
+        self.assertEqual('1 event', ui.match_count.cget('text'))
+        row, = ui.history_list.get_children()
+        self.assertEqual('All apps', ui.history_list.item(row, 'values')[1].strip())
+        self.assertEqual('PIN check', ui.history_list.item(row, 'values')[2].strip())
+        self.assertEqual(events, ui.history.recent())
+        self.assertEqual(dict(initial, language='auto'), read_json(path))
+
     def test_unlock_scope_in_real_dialog(self):
         require_isolated()
         from unittest.mock import Mock, patch
@@ -31,7 +125,7 @@ class RealWindow(unittest.TestCase):
 
         a,b='DemoNotes.exe','SampleBrowser.exe'
         value=str(100000+secrets.randbelow(900000))
-        cfg=dict(protected_apps=[dict(name=name,path='') for name in (a,b)],
+        cfg=dict(language='zh-CN',protected_apps=[dict(name=name,path='') for name in (a,b)],
                  pin=wg.make_pin(value))
         windows=Mock(running={a,b},visible={},events=[],hide_failures=[])
         windows.snapshot.return_value={}
@@ -52,7 +146,7 @@ class RealWindow(unittest.TestCase):
         root.update()
         ui.tray.change_hotkey.assert_called_once_with(HOTKEYS[1])
         ui._dispatch(('hotkey', HOTKEYS[1], False))
-        self.assertEqual(HOTKEYS[0],ui.hotkey_var.get())
+        self.assertEqual(HOTKEYS[0],ui.hotkey_box.get())
         self.assertIn('注册失败',ui.status.get())
         ui._dispatch(('hotkey', HOTKEYS[2], True))
         self.assertEqual(HOTKEYS[2],load_local(folder,folder/'missing')['hotkey'])
@@ -145,7 +239,7 @@ class RealWindow(unittest.TestCase):
         apps=('DemoNotes.exe','SampleBrowser.exe','SampleChat.exe')
         first=apps[0]
         value=str(100000+secrets.randbelow(900000))
-        cfg=dict(protected_apps=[dict(name=name,path='') for name in apps],
+        cfg=dict(language='zh-CN',protected_apps=[dict(name=name,path='') for name in apps],
                  pin=wg.make_pin(value))
         visible={name:{(100+i,20+i)} for i,name in enumerate(apps)}
         windows=Mock(running=set(apps),visible=visible,events=[],hide_failures=[])
@@ -229,7 +323,8 @@ class RealWindow(unittest.TestCase):
         root.update()
         other=int(second.frame(),16)
         names={handle:app, other:'SecondFixture.exe'}
-        cfg=dict(protected_apps=[dict(name=name,path='') for name in names.values()],pin=wg.make_pin(pwd))
+        cfg=dict(language='zh-CN',protected_apps=[dict(name=name,path='') for name in names.values()],
+                 pin=wg.make_pin(pwd))
         class OwnFixture(DesktopWindows):
             def accepts(self,name,hwnd,pid):
                 return pid==os.getpid() and name==names.get(hwnd)
@@ -414,6 +509,14 @@ class RealWindow(unittest.TestCase):
                 self.assertEqual(len(table.get_children()), 1)
                 table.selection_set(table.get_children()[0])
                 pump(.12)
+                before = table.selection()
+                desk.language_box.current(2)
+                desk.language_box.event_generate('<<ComboboxSelected>>')
+                pump(.12)
+                self.assertEqual('Add app', choose.cget('text'))
+                self.assertEqual('Window title', table.heading('title','text'))
+                self.assertEqual('EXAMPLE', search.get())
+                self.assertEqual(before, table.selection())
                 choose.invoke()
                 added.assert_called_once_with(fixture['name'],fixture['path'])
         finally:

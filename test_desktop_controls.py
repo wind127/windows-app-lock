@@ -68,6 +68,46 @@ class Inputs(unittest.TestCase):
             item(None)
         self.expect('show', 'toggle', 'history', 'exit')
 
+    def test_translated_menu_preserves_actions(self):
+        from guard_i18n import I18n
+        owner = dc.DesktopControls(None, self.jobs, tr=I18n('en'))
+        items = [i for i in owner.menu.items if i is not dc.Menu.SEPARATOR]
+        self.assertEqual([i.text for i in items],
+                         ['Open settings', 'Hide or unlock', 'Activity', 'Exit'])
+        for item in items:
+            item(None)
+        self.expect('show', 'toggle', 'history', 'exit')
+
+    def test_switch_during_popup_replaces_menu_on_next_open_only(self):
+        tr = Mock(side_effect=str)
+        owner = dc.DesktopControls(None, self.jobs, tr=tr)
+        with patch.object(dc.Icon, '_register_class', return_value=1):
+            tray = dc._Tray(owner)
+        tray.controls = self.events
+        owner._ready(tray)
+        self.expect(('hotkey', dc.HOTKEYS[0], True))
+        original = tray.menu
+        def switch_while_open(*args):
+            tr.side_effect = lambda label: 'translated ' + label
+            owner.refresh_language()
+            tray._on_notify(0, dc._RIGHT)
+            self.assertIs(tray.menu, original)
+        with patch.object(dc.Icon, 'update_menu') as rebuild, \
+             patch.object(dc.Icon, '_on_notify', side_effect=switch_while_open) as popup:
+            tray._on_notify(0, dc._RIGHT)
+            popup.assert_called_once()
+            rebuild.assert_not_called()
+            popup.side_effect = None
+            tray._on_notify(0, dc._RIGHT)
+            self.assertIs(tray.menu, owner.menu)
+            self.assertEqual(tray.menu.items[0].text, 'translated 打开设置')
+            tray._on_notify(0, dc._RIGHT)
+            rebuild.assert_called_once()
+        self.api.RegisterHotKey.assert_called_once()
+        self.api.UnregisterHotKey.assert_not_called()
+        self.events.hotkey(1, (ord('Q') << 16) | 3)
+        self.expect('toggle')
+
     def test_default_shortcut_and_no_repeat(self):
         self.events.change(dc.HOTKEYS[0])
         self.events.change(dc.HOTKEYS[0])

@@ -5,8 +5,11 @@ from datetime import datetime
 from pathlib import Path
 import tkinter as tk
 from tkinter import font as tkfont, ttk
+from weakref import WeakKeyDictionary
 
 from PIL import Image, ImageDraw, ImageTk
+
+from guard_i18n import I18n, NO_PIN_STATUS
 
 # Neutral surfaces, text, brand and feedback colors shared by all windows.
 INK, DIM, MUTED = '#182529', '#4D6067', '#63757D'
@@ -41,8 +44,11 @@ def icons_ready():
 class Theme:
     dim = DIM
 
-    def __init__(self, root):
+    def __init__(self, root, tr=None):
         self.root = root
+        self.tr = tr if tr is not None else I18n()
+        self._captions = WeakKeyDictionary()
+        self._listeners = set()
         self.scale = max(1.0, root.winfo_fpixels('1i') / 96)
         self.style = ttk.Style(root)
         self.style.theme_use('clam')
@@ -51,6 +57,23 @@ class Theme:
         self._fonts = {}
         self._elements = set()
         self.configure()
+
+    def on_language_change(self, widget, callback):
+        """Keep the callback only while its window or table is alive."""
+        def detach(event):
+            if event.widget is widget:
+                self._listeners.discard(callback)
+        widget.bind('<Destroy>', detach, add='+')
+        self._listeners.add(callback)
+
+    def retranslate(self):
+        # Keep the original captions so switching back never needs a reverse
+        # lookup. Fields backed by StringVars belong to their controllers.
+        for widget, source in self._captions.items():
+            if widget.winfo_exists():
+                widget.configure(text=self.tr(source))
+        for callback in tuple(self._listeners):
+            callback()
 
     def px(self, size):
         return round(size * self.scale)
@@ -171,7 +194,9 @@ class Theme:
             st.layout(style, [(field, dict(sticky='nsew', children=[
                 ('Button.padding', dict(sticky='nsew', children=[
                     ('Button.label', dict(sticky='nsew'))]))]))])
-            pad = (p(14), p(10)) if rail else (p(12), p(8))
+            # Keep the left icon alignment and allow for the English label
+            # at fractional Windows display scales.
+            pad = (p(14), p(10), p(7), p(10)) if rail else (p(12), p(8))
             st.configure(style, foreground=fg, background=base, width=0, padding=pad,
                          anchor='w' if rail else 'center', font=self.font(14 if rail else 13, bold))
             st.map(style, foreground=[('disabled', '#64727B')])
@@ -207,7 +232,9 @@ class Theme:
                      insertcolor=ACCENT,selectbackground=ACCENT,selectforeground=PAPER)
 
     def button(self, parent, text, action, kind='Normal', icon=None):
-        btn=ttk.Button(parent,text=text,command=action,style=kind+'.TButton',cursor='hand2')
+        btn=ttk.Button(parent,text=self.tr(text),command=action,style=kind+'.TButton',cursor='hand2')
+        if text:
+            self._captions[btn] = text
         if icon:
             rail = kind in ('Rail', 'Current')
             size, gap = (20, 10) if rail else (17, 5)
@@ -217,13 +244,16 @@ class Theme:
         return btn
 
     def label(self,parent,text='',size=14,color=INK,bold=False,bg=BG,**kw):
-        return tk.Label(parent,text=text,bg=bg,fg=color,bd=0,padx=0,pady=0,
-                        font=self.font(size,bold),anchor=kw.pop('anchor','w'),**kw)
+        label = tk.Label(parent,text=self.tr(text),bg=bg,fg=color,bd=0,padx=0,pady=0,
+                         font=self.font(size,bold),anchor=kw.pop('anchor','w'),**kw)
+        if text and 'textvariable' not in kw:
+            self._captions[label] = text
+        return label
 
     def badge_style(self,result):
         if result in ('成功','已上锁','已静默上锁','已重新上锁'):
             group,fg,bg='Good',GREEN,SOFT
-        elif result in ('失败','遮挡失败','监控异常','过于频繁','未设置密码','需设置 PIN'):
+        elif result in ('失败','遮挡失败','监控异常','过于频繁',NO_PIN_STATUS,'需设置 PIN'):
             group,fg,bg='Error',RED,'#FDE9E7'
         elif result in ('正在验证','待验证'):
             group,fg,bg='Pending',AMBER,'#FFF0D7'
@@ -247,7 +277,7 @@ class StatusTable(ttk.Treeview):
         p = theme.px
         host = ttk.Frame(parent, style='Paper.TFrame')
         host.pack(fill='both',expand=True)
-        cols = (('本地时间',169),('应用',160),('事件',118),('结果',126)) if history else (
+        cols = (('本地时间',169),('应用',135),('事件',125),('结果',150)) if history else (
                 ('应用名称',246),('运行状态',122),('保护状态',156))
         super().__init__(host,show='headings' if history else ('tree','headings'),
                          height=3,selectmode='browse',takefocus=True,
@@ -261,10 +291,12 @@ class StatusTable(ttk.Treeview):
         self.empty_text = '暂无触发记录' if history else '还没有受保护的应用'
         self.row_height=p(38 if history else 52)
         self._scheduled = None
+        self._headings = {}
         for i,(title,width) in enumerate(cols):
             index = '#0' if i==0 and not history else title
-            self.heading(index,text=title,anchor='w')
-            minimum = (160, 100, 98, 120) if history else (152, 92, 140)
+            self._headings[index] = title
+            self.heading(index,text=theme.tr(title),anchor='w')
+            minimum = (160, 85, 98, 130) if history else (152, 96, 140)
             self.column(index, width=p(width), minwidth=p(minimum[i]), anchor='w',
                         stretch=(i != 0 or not history))
         self.tag_configure('alternate',background='#F9FBFC')
@@ -284,6 +316,12 @@ class StatusTable(ttk.Treeview):
             self.bind('<Double-1>',self._open)
             self.bind('<Return>',lambda event: activate())
         self.bind('<Destroy>',self._destroy)
+        theme.on_language_change(self, self._retranslate)
+
+    def _retranslate(self):
+        for index, title in self._headings.items():
+            self.heading(index, text=self.theme.tr(title))
+        self.schedule()
 
     def _destroy(self,event):
         if self._scheduled:
@@ -322,7 +360,7 @@ class StatusTable(ttk.Treeview):
         self._scheduled=None
         keys=self.get_children()
         if not keys:
-            self.empty.configure(text=self.empty_text)
+            self.empty.configure(text=self.theme.tr(self.empty_text))
             self.empty.place(relx=.5,rely=.59,anchor='center')
         else:
             self.empty.place_forget()
@@ -355,7 +393,7 @@ class StatusTable(ttk.Treeview):
                 glyph = 'dismiss'
             fg = self.theme.style.lookup(badge_style, 'foreground')
             image = self.theme.icon(glyph, fg, 14, gap=3) if glyph else ''
-            badge.configure(text=value, style=badge_style, image=image, compound='left')
+            badge.configure(text=self.theme.tr(value), style=badge_style, image=image, compound='left')
             badge.place(x=x+self.theme.px(9),y=y+height//2,anchor='w')
         for badge in self.badges[used:]:
             badge.place_forget()
@@ -370,7 +408,8 @@ class StatusTable(ttk.Treeview):
                                 '已上锁' if name in guard.armed else '下次隐藏时上锁')
             active=name in running
             icon=self.theme.app_icon(name)
-            row=dict(text='  '+name,image=icon,values=('   运行中' if active else '   未运行',''),
+            state = self.theme.tr('运行中' if active else '未运行')
+            row=dict(text='  '+name,image=icon,values=('   '+state,''),
                      tags=('alternate',) if i%2 else ())
             if self.exists(name):
                 self.item(name,**row)
@@ -384,7 +423,8 @@ class StatusTable(ttk.Treeview):
         self.results.clear()
         for i,r in enumerate(rows):
             stamp=datetime.fromisoformat(r['time']).strftime('%Y-%m-%d  %H:%M:%S')
-            key=self.insert('','end',values=('   '+stamp,'   '+r['app'],'   '+r['event'],''),
+            app = self.theme.tr(r['app']) if r['app'] in ('系统', '全部应用') else r['app']
+            key=self.insert('','end',values=('   '+stamp,'   '+app,'   '+self.theme.tr(r['event']),''),
                             tags=('alternate',) if i%2 else ())
             self.results[key]=r['result']
         self.yview_moveto(offset)

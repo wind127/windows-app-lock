@@ -127,19 +127,20 @@ class _Input:
             self._forget(ident)
 
 
-def _menu(jobs):
-    return Menu(MenuItem('打开设置', lambda: jobs.put('show'), default=True),
-                MenuItem('隐藏或解锁', lambda: jobs.put('toggle')),
-                MenuItem('触发记录', lambda: jobs.put('history')),
+def _menu(jobs, tr=str):
+    return Menu(MenuItem(tr('打开设置'), lambda: jobs.put('show'), default=True),
+                MenuItem(tr('隐藏或解锁'), lambda: jobs.put('toggle')),
+                MenuItem(tr('触发记录'), lambda: jobs.put('history')),
                 Menu.SEPARATOR,
-                MenuItem('退出', lambda: jobs.put('exit')))
+                MenuItem(tr('退出'), lambda: jobs.put('exit')))
 
 
 class _Tray(Icon):
     """Adapt pystray 0.19.5's Win32 callback window, not its setup thread."""
     def __init__(self, owner):
         self.owner = owner
-        super().__init__('WindowGuard', owner.image, 'Window Guard', _menu(owner.jobs))
+        self._in_popup = False
+        super().__init__('WindowGuard', owner.image, 'Window Guard', owner.menu)
 
     def _show(self):
         self._assert_icon_handle()
@@ -176,8 +177,17 @@ class _Tray(Icon):
 
     def _on_notify(self, wparam, lparam):
         self.controls.click(lparam)
-        if lparam == _RIGHT:
-            super()._on_notify(wparam, lparam)
+        if lparam == _RIGHT and not self._in_popup:
+            # pystray destroys the old HMENU when assigning .menu. Only do
+            # this on the tray thread, outside TrackPopupMenuEx's nested loop.
+            self._in_popup = True
+            try:
+                menu = self.owner.menu
+                if self.menu is not menu:
+                    self.menu = menu
+                super()._on_notify(wparam, lparam)
+            finally:
+                self._in_popup = False
 
     def _on_stop(self, wparam, lparam):
         try:
@@ -187,12 +197,26 @@ class _Tray(Icon):
 
 
 class DesktopControls:
-    def __init__(self, image, jobs, hotkey=HOTKEYS[0]):
+    def __init__(self, image, jobs, hotkey=HOTKEYS[0], *, tr=str):
         self.image, self.jobs = image, jobs
+        self._tr = tr
+        self._menu = _menu(jobs, tr)
         self._requests = deque([hotkey])
         self._lock = threading.Lock()
         self._tray = None
         self._stopping = False
+
+    @property
+    def menu(self):
+        with self._lock:
+            return self._menu
+
+    def refresh_language(self):
+        # Snapshot translated labels on the UI thread. The next right click
+        # picks up the latest snapshot even if the tray was still starting.
+        menu = _menu(self.jobs, self._tr)
+        with self._lock:
+            self._menu = menu
 
     @property
     def visible(self):

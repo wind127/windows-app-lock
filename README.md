@@ -92,6 +92,8 @@ To prepare the new folder without launching the app, extract the portable ZIP or
 
 ## Run from source
 
+**Interface language.** Source builds use Simplified Chinese for Chinese Windows display languages and English otherwise. Double-click the tray icon and use **Language** above **Global hotkey** to select **System default**, **简体中文** or **English**. The change takes effect immediately and is saved in `data/config.json`. The activity view translates existing records without rewriting the logs. The v2.0.1 downloads above still use the Chinese interface.
+
 Use a source folder containing `standalone_guard.py` and 64-bit Python 3.11–3.12 with Tk. In PowerShell, run the following commands.
 
 ```powershell

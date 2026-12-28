@@ -14,7 +14,7 @@ $null=New-Item -ItemType Directory -Path $env:TEMP -Force
 if (Test-Path -LiteralPath "$BuildRoot\dist\WindowGuard"){throw 'Choose a fresh build directory.'}
 & "$PSScriptRoot\test_deploy.ps1"
 & "$PSScriptRoot\test_one_click.ps1"
-& $Python -B -m unittest test_guard_history test_desktop_controls test_protection test_runtime test_app_icons
+& $Python -B -m unittest test_i18n test_guard_history test_desktop_controls test_protection test_runtime test_app_icons
 if ($LASTEXITCODE) {throw 'Unit test failure'}
 & $Python -B -X utf8 -c "import sys,os; from test_desktop import run_isolated; r=run_isolated([sys.executable,'-B','test_isolated_ui.py'],os.environ.copy(),timeout=90); print(r.stdout,r.stderr); sys.exit(r.returncode)"
 if ($LASTEXITCODE) {throw 'Isolated GUI test failure'}

@@ -9,9 +9,8 @@ from guard_ui import ACCENT, BG, DIM, INK, PAPER
 
 def choose_app(root, view, exclude: set[str], on_choose) -> None:
     """Choose one visible application after the caller has authorized the change."""
-    v, p = view, view.px
+    v, p, tr = view, view.px, view.tr
     w = wg.new_window(root)
-    w.title('添加应用 · Window Guard')
     w.transient(root)
     w.configure(bg=BG)
     sw, sh = w.winfo_screenwidth(), w.winfo_screenheight()
@@ -25,8 +24,10 @@ def choose_app(root, view, exclude: set[str], on_choose) -> None:
     body = ttk.Frame(w, padding=p(20))
     body.pack(fill='both', expand=True)
     v.label(body, '选择正在运行的应用', 19, INK, True).pack(anchor='w')
-    v.label(body, '按程序名或窗口标题搜索。添加后，该程序的所有窗口都将受保护。',
-            13, DIM).pack(anchor='w', pady=(p(5), p(14)))
+    description = v.label(body, '按程序名或窗口标题搜索。添加后，该程序的所有窗口都将受保护。',
+                          13, DIM, justify='left', wraplength=width-p(40))
+    description.pack(anchor='w', pady=(p(5), p(14)))
+    body.bind('<Configure>', lambda event: description.configure(wraplength=max(1, event.width-p(40))))
     bar = ttk.Frame(body)
     bar.pack(fill='x', pady=(0, p(12)))
     v.label(bar, '  搜索', 13, DIM, image=v.icon('search', DIM, 17),
@@ -38,8 +39,8 @@ def choose_app(root, view, exclude: set[str], on_choose) -> None:
     panel = ttk.Frame(body, style='Panel.TFrame', padding=p(8))
     table = ttk.Treeview(panel, columns=('name', 'title'), show='headings',
                          style='Log.Treeview', selectmode='browse', height=4)
-    for col, title, size in [('name', '程序名称', 198), ('title', '窗口标题', 270)]:
-        table.heading(col, text=title, anchor='w')
+    columns = [('name', '程序名称', 198), ('title', '窗口标题', 270)]
+    for col, title, size in columns:
         table.column(col, width=p(size), minwidth=p(110), anchor='w', stretch=col == 'title')
     scroll = ttk.Scrollbar(panel, orient='vertical', command=table.yview)
     table.configure(yscrollcommand=scroll.set)
@@ -67,9 +68,27 @@ def choose_app(root, view, exclude: set[str], on_choose) -> None:
         row = rows.get(keys[0]) if keys else None
         accept.state(['!disabled'] if row else ['disabled'])
         accept.configure(cursor='hand2' if row else 'arrow')
-        path.set(row['path'] if row else '选中应用后可查看完整路径')
+        path.set(row['path'] if row else tr('选中应用后可查看完整路径'))
         location.configure(fg=INK if row else DIM, takefocus=bool(row))
         location.xview_moveto(1 if row else 0)
+
+    def summary():
+        count.configure(text=tr('{count} 个窗口', count=len(rows)))
+        if rows:
+            empty.place_forget()
+        else:
+            empty.configure(text=tr('没有匹配的窗口，请换个关键词' if apps else
+                                    '没有可添加的窗口。打开应用后点「刷新」。'))
+            empty.place(relx=.5, rely=.5, y=p(13), anchor='center')
+
+    def retranslate():
+        # Do not re-enumerate windows or replace rows when changing languages.
+        w.title(tr('添加应用 · Window Guard'))
+        for col, title, _ in columns:
+            table.heading(col, text=tr(title), anchor='w')
+        if not table.selection():
+            path.set(tr('选中应用后可查看完整路径'))
+        summary()
 
     def render(*_):
         term = query.get().strip().casefold()
@@ -80,13 +99,7 @@ def choose_app(root, view, exclude: set[str], on_choose) -> None:
             if term in name.casefold() or term in title.casefold():
                 key = table.insert('', 'end', values=('   ' + name, '   ' + title))
                 rows[key] = app
-        count.configure(text=f'{len(rows)} 个窗口')
-        if rows:
-            empty.place_forget()
-        else:
-            empty.configure(text='没有匹配的窗口，请换个关键词' if apps else
-                            '没有可添加的窗口。打开应用后点「刷新」。')
-            empty.place(relx=.5, rely=.5, y=p(13), anchor='center')
+        summary()
         selected()
 
     def refresh(event=None):
@@ -138,5 +151,7 @@ def choose_app(root, view, exclude: set[str], on_choose) -> None:
     w.bind('<Escape>', lambda e: w.destroy())
     token = query.trace_add('write', render)
     search.bind('<Destroy>', lambda e: query.trace_remove('write', token))
+    v.on_language_change(w, retranslate)
+    retranslate()
     refresh()
     focus_search()
