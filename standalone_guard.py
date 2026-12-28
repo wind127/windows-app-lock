@@ -26,7 +26,7 @@ from guard_ui import (Theme, StatusTable, ACCENT, BG, PAPER, DIM, INK, GREEN, RE
                       AMBER, SOFT, LINE, RAIL, icons_ready)
 
 TITLE='Window Guard'
-VERSION='2.0.1'
+VERSION='2.0.1+local.1'
 DENY={'explorer.exe','windowguard.exe','windowguardzd.exe',
       'taskmgr.exe','winlogon.exe','dwm.exe','csrss.exe','shellexperiencehost.exe','applicationframehost.exe',
       'powershell.exe','pwsh.exe','cmd.exe','conhost.exe','sihost.exe','systemsettings.exe','securityhealthsystray.exe'}
@@ -78,6 +78,39 @@ def center(win, width, height):
     win.geometry(f'{width}x{height}+{x}+{y}')
 
 
+def _pin_window(parent):
+    # Prevent Tk's first idle layout from mapping an empty, default-size window.
+    win = tk.Toplevel(parent, bg=PAPER)
+    win.withdraw()
+    win.attributes('-alpha', 0.0)
+    wg.apply_window_icon(win)
+    return win
+
+
+def _show_pin_window(win, field, width, scale):
+    win.update_idletasks()
+    if not win.winfo_exists():
+        return
+    center(win, width, ceil(win.winfo_reqheight() / scale))
+
+    # Mapping the outer frame precedes mapping its children on Windows.
+    # Wait for the entry and the remaining layout work, without pumping input.
+    def reveal():
+        if not win.winfo_exists() or not field.winfo_ismapped():
+            return
+        field.unbind('<Map>', binding)
+        # RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW
+        ct.windll.user32.RedrawWindow(wt.HWND(win.winfo_id()), None, None, 0x181)
+        win.attributes('-alpha', 1.0)
+        field.focus_set()
+
+    def mapped(event):
+        win.master.after_idle(reveal)
+
+    binding = field.bind('<Map>', mapped, add='+')
+    win.deiconify()
+
+
 class StandaloneGuard:
     def __init__(self,root,folder,cfg,windows,tray=True):
         self.root,self.folder,self.cfg=root,Path(folder),cfg
@@ -119,6 +152,7 @@ class StandaloneGuard:
         self.timer=self.root.after(25,self.tick)
 
     def persist(self,armed):
+        self.windows.on_show = self.guard.cover_shown if armed else None
         try:
             save_json(self.lock_path,{'armed':sorted(armed)})
         except OSError:
@@ -435,6 +469,7 @@ class StandaloneGuard:
                     self._paint=True
                 for app,refs in visible.items():
                     self.guard.observe(app,refs)
+            self.guard.flush_wakeups()
             self.update_prompt()
             if self._paint and self.root.state()=='normal':
                 self.refresh()
@@ -467,14 +502,13 @@ class StandaloneGuard:
             self.current=target
             self.epoch=self.guard.revision
             self.prompt_scope=frozenset(self.guard.armed)
-            w=self.prompt=wg.new_window(self.root)
+            w=self.prompt=_pin_window(self.root)
             w.title('验证身份 · Window Guard')
             w.resizable(False,False)
             w.attributes('-topmost',True)
             w.protocol('WM_DELETE_WINDOW',self.dismiss)
             v=self.view
             p=v.px
-            w.configure(bg=PAPER)
             frame = ttk.Frame(w, style='Paper.TFrame', padding=(p(28),p(24),p(28),p(18)))
             frame.pack(fill='both', expand=True)
             v.label(frame, image=v.icon('shield', ACCENT, 48, SOFT), bg=PAPER).pack()
@@ -497,9 +531,7 @@ class StandaloneGuard:
             self.confirm.grid(row=0, column=1, sticky='ew', padx=(p(6),0))
             w.bind('<Return>',lambda e:self.submit())
             w.bind('<Escape>',lambda e:self.dismiss())
-            w.update_idletasks()
-            center(w,396,ceil(w.winfo_reqheight()/v.scale))
-            self.pin_entry.focus_set()
+            _show_pin_window(w,self.pin_entry,396,v.scale)
         if self.prompt is not None:
             seconds=ceil(self.guard.until-monotonic())
             if seconds>0:
@@ -534,10 +566,12 @@ class StandaloneGuard:
     def unlock_all(self):
         target=next((app for app in self.guard.apps if app in self.guard.armed),None)
         if target is not None:
+            previous=self.prompt
             self.guard.request(target,manual=True)
             self.update_prompt()
-            if self.prompt is not None:
-                self.prompt.deiconify()
+            if self.prompt is not None and self.prompt is previous:
+                if self.prompt.state() in ('iconic','withdrawn'):
+                    self.prompt.deiconify()
                 self.prompt.lift()
                 self.pin_entry.focus_set()
 
@@ -593,12 +627,10 @@ class StandaloneGuard:
         """Keep management prompts modal, like the standard Tk password dialog."""
         v=self.view
         p=v.px
-        w=wg.new_window(self.root)
-        w.withdraw()
+        w=_pin_window(self.root)
         w.transient(self.root)
         w.title('Window Guard')
         w.resizable(False,False)
-        w.configure(bg=PAPER)
         body=ttk.Frame(w,style='Paper.TFrame',padding=(p(24),p(21)))
         body.pack(fill='both',expand=True)
         v.label(body,title,18,INK,True,bg=PAPER).pack(anchor='w')
@@ -617,12 +649,8 @@ class StandaloneGuard:
         v.button(row,'确认',accept,'Primary').pack(side='right',expand=True,fill='x',padx=(p(6),0))
         w.bind('<Escape>',lambda e:w.destroy())
         w.bind('<Return>',lambda e:accept())
-        w.update_idletasks()
-        center(w,386,ceil(body.winfo_reqheight()/v.scale))
-        w.deiconify()
-        w.wait_visibility()
+        _show_pin_window(w,field,386,v.scale)
         w.grab_set()
-        field.focus_set()
         self.root.wait_window(w)
         return result
 

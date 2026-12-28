@@ -139,6 +139,84 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(2, self.instance.call_count)
 
 
+class ShowEvents(unittest.TestCase):
+    def setUp(self):
+        import desktop_windows as d
+        self.app = 'SampleBrowser.exe'
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.path = str(self.folder/self.app)
+        self.windows = DesktopWindows([dict(name=self.app, path=self.path)])
+        self.log = []
+        self.protection = guard.Protection([self.app], True, self.windows,
+                                           lambda *ev: self.log.append(ev), lambda _: None)
+        self.protection.lock()
+        self.log.clear()
+        self.windows.on_show = self.protection.cover_shown
+        self.api = self.enterContext(patch.object(d, 'u'))
+        self.style = self.enterContext(patch.object(d, '_style', return_value=0))
+        self.enterContext(patch.object(d, '_iconic', return_value=False))
+        self.enterContext(patch.object(d, '_main_window', return_value=True))
+        self.show = self.enterContext(patch.object(d, '_async', return_value=True))
+        self.enterContext(patch.object(wg, 'window_pid', return_value=711))
+        self.process = self.enterContext(patch.object(wg, 'process_path', return_value=self.path))
+
+    def notify(self, event, child=0):
+        self.windows._notification(None, event, 951, 0, child, 0, 0)
+
+    def test_hide_precedes_scan_and_prompt_even_for_new_process(self):
+        import desktop_windows as d
+        self.notify(d.EVENT_SHOW)
+        self.show.assert_called_once_with(951, 0)
+        self.assertEqual({(951, 711)}, self.protection.held[self.app])
+        self.notify(d.EVENT_FOREGROUND)
+        self.show.assert_called_once_with(951, 0)
+        self.assertEqual([], self.log)
+        self.assertEqual([], self.protection.pending)
+        self.notify(d.EVENT_HIDE)
+        self.notify(d.EVENT_SHOW)
+        self.assertEqual(2, self.show.call_count)
+        self.protection.flush_wakeups()
+        self.protection.flush_wakeups()
+        self.assertEqual([self.app], self.protection.pending)
+        self.assertEqual([(self.app, '窗口唤回', '待验证')], self.log)
+
+    def test_skip_children_wrong_path_and_unlocked_apps(self):
+        import desktop_windows as d
+        self.notify(d.EVENT_SHOW, child=1)
+        self.style.return_value = 0x40000000
+        self.notify(d.EVENT_SHOW)
+        self.style.return_value = 0
+        self.windows._pids[711] = self.app
+        self.process.return_value = str(self.folder/'other'/self.app)
+        self.notify(d.EVENT_FOREGROUND)
+        self.protection.release(self.app)
+        self.process.return_value = self.path
+        self.notify(d.EVENT_SHOW)
+        self.show.assert_not_called()
+
+    def test_release_before_tick_restores_new_window_without_stale_prompt(self):
+        import desktop_windows as d
+        self.notify(d.EVENT_SHOW)
+        self.protection.release(self.app)
+        self.show.assert_called_with(951, 8)
+        self.protection.lock()
+        self.protection.flush_wakeups()
+        self.assertEqual([], self.protection.pending)
+
+    def test_cancel_before_tick_or_lookup_error_never_leaves_a_prompt(self):
+        import desktop_windows as d
+        self.process.side_effect = OSError()
+        self.notify(d.EVENT_SHOW)
+        self.show.assert_not_called()
+        self.assertTrue(self.windows.events)
+        self.process.side_effect = None
+        self.notify(d.EVENT_SHOW)
+        self.show.assert_called_once_with(951, 0)
+        self.protection.cancel()
+        self.protection.flush_wakeups()
+        self.assertEqual([], self.protection.pending)
+
+
 class Edges(unittest.TestCase):
     def test_different_path_does_not_keep_an_exited_target_running(self):
         import desktop_windows as d

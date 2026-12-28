@@ -54,6 +54,8 @@ class DesktopWindows:
         self._queued = {}
         self._delayed=set()
         self.hide_failures=[]
+        self.on_show = None
+        self._dispatching = False
         self._callback = WCALL(self._notification)
         self.configure(apps)
 
@@ -73,13 +75,50 @@ class DesktopWindows:
         return len(self._hooks) == 2
 
     def close(self):
+        self.on_show = None
         for h in self._hooks:
             _remove(h)
         self._hooks.clear()
 
     def _notification(self, hook, event, hwnd, obj, child, thread, stamp):
-        if hwnd and obj==0 and child==0:
-            self.events.append((time.monotonic(),event,int(hwnd)))
+        if not hwnd or obj or child:
+            return
+        hwnd = int(hwnd)
+        self.events.append((time.monotonic(), event, hwnd))
+        # Hooks run on the registering UI thread and can re-enter. Acknowledge
+        # hides in event order so an old HIDE cannot cancel a newer request.
+        if event == EVENT_HIDE:
+            if self._queued:
+                ref = (hwnd, wg.window_pid(hwnd))
+                self._queued.pop(ref, None)
+                self._delayed.discard(ref)
+            return
+        if self.on_show is None or self._dispatching:
+            return
+        self._dispatching = True
+        try:
+            self._shown(hwnd)
+        except (OSError, ValueError, RuntimeError):
+            # The queued event still triggers a complete scan on the next tick.
+            self.rescan()
+        finally:
+            self._dispatching = False
+
+    def _shown(self, hwnd):
+        # A new top-level window can appear between process snapshots. Look
+        # up just its owner here. hide() revalidates the PID and complete path.
+        if not u.IsWindowVisible(hwnd) or _style(hwnd, -16) & 0x40000000:  # WS_CHILD
+            return
+        pid = wg.window_pid(hwnd)
+        ref = (hwnd, pid)
+        if not pid or pid == os.getpid() or ref in self._queued:
+            return
+        name = self._pids.get(pid)
+        if not name:
+            path = wg.process_path(pid)
+            name = self.names.get(Path(path).name.casefold()) if path else None
+        if name and _main_window(hwnd) and self.on_show is not None:
+            self.on_show(name, ref)
 
     def accepts(self,name,hwnd,pid):
         if not pid or pid==os.getpid() or name.casefold() not in self.names:
@@ -128,13 +167,6 @@ class DesktopWindows:
         if now>=self._check_after or any(e in (EVENT_FOREGROUND,EVENT_SHOW)
                                         and wg.window_pid(h) not in self._pids for _,e,h in events):
             self._reload(now)
-        for _,event,hwnd in events:
-            if event==EVENT_HIDE:
-                identity=self._identity(hwnd)
-                if identity:
-                    ref=identity[1]
-                    self._queued.pop(ref,None)
-                    self._delayed.discard(ref)
         visible={n:set() for n in self.names.values()}
         @wg.WNDENUMPROC
         def cb(hwnd,_):
@@ -154,7 +186,7 @@ class DesktopWindows:
         by_ref={ref:app for app,refs in self.visible.items() for ref in refs}
         for ref,stamp in list(self._queued.items()):
             if ref not in by_ref:
-                self._queued.pop(ref)
+                self._queued.pop(ref,None)
                 self._delayed.discard(ref)
             elif now-stamp>.5:
                 if ref not in self._delayed:

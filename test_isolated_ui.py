@@ -25,7 +25,7 @@ def require_isolated():
 class RealWindow(unittest.TestCase):
     def test_unlock_scope_in_real_dialog(self):
         require_isolated()
-        from unittest.mock import Mock
+        from unittest.mock import Mock, patch
         from standalone_guard import StandaloneGuard, load_local, read_json, save_json
         import window_guard as wg
 
@@ -59,12 +59,29 @@ class RealWindow(unittest.TestCase):
         ui._dispatch('toggle')
         self.assertEqual('withdrawn',root.state())
         self.assertIsNone(ui.prompt)
-        ui._dispatch('toggle')
-        root.update()
-        self.assertTrue(ui.prompt.winfo_viewable())
-        previous=ui.prompt
-        ui._dispatch('toggle')
-        self.assertIs(previous,ui.prompt)
+        maps, reveals = [], []
+        original = tk.Toplevel.attributes
+        def capture_map(event):
+            if event.widget is ui.prompt:
+                maps.append((ui.prompt.wm_geometry(), ui.prompt.attributes('-alpha')))
+        def attributes(win, *args):
+            if win is ui.prompt and args == ('-alpha', 1.0):
+                reveals.append((win.wm_geometry(), ui.pin_entry.winfo_ismapped(),
+                                ui.confirm.winfo_ismapped(), ui.cancel_button.winfo_ismapped()))
+            return original(win, *args)
+        root.bind_class('Toplevel', '<Map>', capture_map, add='+')
+        with patch.object(tk.Toplevel, 'attributes', attributes):
+            ui._dispatch('toggle')
+            root.update()
+            self.assertTrue(ui.prompt.winfo_viewable())
+            previous=ui.prompt
+            ui._dispatch('toggle')
+            root.update()
+            self.assertIs(previous,ui.prompt)
+            final = ui.prompt.wm_geometry()
+            self.assertEqual([(final, 0.0)], maps)
+            self.assertEqual([(final, 1, 1, 1)], reveals)
+            self.assertEqual(1.0, ui.prompt.attributes('-alpha'))
         self.assertEqual('解锁全部',ui.confirm.cget('text'))
         self.assertLessEqual(ui.confirm.winfo_rooty()+ui.confirm.winfo_height(),
                              ui.prompt.winfo_rooty()+ui.prompt.winfo_height())

@@ -15,6 +15,7 @@ class Protection:
         self.persist = persist
         self.armed = set()
         self.pending = []
+        self._wakeups = {}
         self.held = defaultdict(set)
         self._edge_at_lock = {}
         self._failed = defaultdict(set)
@@ -53,6 +54,19 @@ class Protection:
                 failed.add(ref)
                 self.record(app, '窗口保护', '遮挡失败')
 
+    def cover_shown(self, app, ref):
+        # WinEvent callback: hide and take ownership together. Do not touch Tk
+        # or the history file until we return to the normal UI loop.
+        if app in self.armed and self.windows.hide(app, ref):
+            self.held[app].add(ref)
+            self._wakeups[app] = None
+
+    def flush_wakeups(self):
+        if self._wakeups:
+            wakeups, self._wakeups = self._wakeups, {}
+            for app in wakeups:
+                self.request(app)
+
     def observe(self, app, visible):
         if app not in self.armed:
             return
@@ -67,6 +81,7 @@ class Protection:
             self.record(app, '手动解锁' if manual else '窗口唤回', '待验证')
 
     def cancel(self):
+        self._wakeups.clear()
         if self.pending:
             self.pending.clear()
             self.record('全部应用', '身份验证', '已取消')
@@ -106,6 +121,7 @@ class Protection:
         self.armed.difference_update(targets)
         self.persist(self.armed)
         for app in sorted(targets):
+            self._wakeups.pop(app, None)
             self._failed.pop(app, None)
             held = self.held.pop(app, set())
             original = held.intersection(self._edge_at_lock.pop(app, ()))
@@ -128,6 +144,7 @@ class Protection:
     def closed(self, app):
         # Window identities expire with the process. Exiting must neither arm
         # an unlocked app nor release an existing lock on its next launch.
+        self._wakeups.pop(app, None)
         if app in self.pending:
             self.pending.remove(app)
         self.held.pop(app, None)
