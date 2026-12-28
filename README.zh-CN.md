@@ -13,27 +13,27 @@
 ## 快速开始
 
 ```text
-请按 https://github.com/wind127/windows-app-lock/blob/main/README.zh-CN.md#快速开始 在新建的个人目录下载 v2.0.0 一键部署包和 SHA256SUMS.txt，校验通过后解压，运行 .\Deploy.cmd --check 并报告程序路径和退出码，保持当前窗口不变，无需询问我的 PIN。
+请按 https://github.com/wind127/windows-app-lock/blob/main/README.zh-CN.md#快速开始 在新建的个人目录下载 v2.0.1 一键部署包和 SHA256SUMS.txt，校验通过后解压，运行 .\Deploy.cmd --check 并报告程序路径和退出码，保持当前窗口不变，无需询问我的 PIN。
 ```
 
-**适用于 Windows 10 / 11 x64**，使用系统自带的 Windows PowerShell 5.1，无需另装 Python 或 ZoneDeck。联动版用户请在首次打开新版前[迁移个人配置](#从联动版升级)。
+**适用于 Windows 10 / 11 x64**，使用系统自带的 Windows PowerShell 5.1，无需另装 Python 或 ZoneDeck。旧版用户请在首次打开新版前[迁移个人配置](#从旧版升级)。
 
-1. 下载[一键部署包](https://github.com/wind127/windows-app-lock/releases/download/v2.0.0/WindowGuard-v2.0.0-OneClick.zip)，按 [SHA256SUMS.txt](https://github.com/wind127/windows-app-lock/releases/download/v2.0.0/SHA256SUMS.txt) 核对 SHA-256，解压到一个新建的、仅自己可写且未开启云同步的目录。
+1. 下载[一键部署包](https://github.com/wind127/windows-app-lock/releases/download/v2.0.1/WindowGuard-v2.0.1-OneClick.zip)，按 [SHA256SUMS.txt](https://github.com/wind127/windows-app-lock/releases/download/v2.0.1/SHA256SUMS.txt) 核对 SHA-256，解压到一个新建的、仅自己可写且未开启云同步的目录。
 2. 双击 **`Deploy.cmd`**。脚本自动下载完整便携包，按 `portable.txt` 中的 SHA-256 校验，解压至同级 `WindowGuard\`，自检通过后启动程序。出现主界面或系统托盘的盾牌图标即表示启动成功。
 3. 若尚未设置 PIN，点击 **设置 PIN**，自行输入 4 至 12 位数字。进入 **保护应用**，点 **添加应用**，分别选择两个正在运行的应用窗口。
 
-**离线部署**可以直接下载[完整便携包](https://github.com/wind127/windows-app-lock/releases/download/v2.0.0/WindowGuard-v2.0.0-windows-x64.zip)，核对 SHA-256 并解压，保留完整的 `_internal` 目录，运行 `WindowGuard\WindowGuard.exe`。也可以把完整 ZIP 原名放在一键部署包的 `Deploy.cmd` 旁边，直接双击脚本。
+**离线部署**可以直接下载[完整便携包](https://github.com/wind127/windows-app-lock/releases/download/v2.0.1/WindowGuard-v2.0.1-windows-x64.zip)，核对 SHA-256 并解压，保留完整的 `_internal` 目录，运行 `WindowGuard\WindowGuard.exe`。也可以把完整 ZIP 原名放在一键部署包的 `Deploy.cmd` 旁边，直接双击脚本。
 
 ### 只部署和自检，暂不打开界面
 
-在个人可写目录打开 PowerShell，粘贴以下命令。如果已存在 `WindowGuard-v2.0.0` 目录，脚本会停止，避免覆盖。首次运行会写入部署文件，随后执行程序的只读自检。预期输出退出码 `0` 和程序路径，无需输入 PIN，也不会操作当前窗口。
+在个人可写目录打开 PowerShell，粘贴以下命令。如果已存在 `WindowGuard-v2.0.1` 目录，脚本会停止，避免覆盖。首次运行会写入部署文件，随后执行程序的只读自检。预期输出退出码 `0` 和程序路径，无需输入 PIN，也不会操作当前窗口。
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $url = 'https://github.com/wind127/windows-app-lock/releases/download/v2.0.0'
-    $name = 'WindowGuard-v2.0.0-OneClick.zip'
-    $dir = (New-Item -ItemType Directory -Path '.\WindowGuard-v2.0.0').FullName
+    $url = 'https://github.com/wind127/windows-app-lock/releases/download/v2.0.1'
+    $name = 'WindowGuard-v2.0.1-OneClick.zip'
+    $dir = (New-Item -ItemType Directory -Path '.\WindowGuard-v2.0.1').FullName
     $zip = Join-Path $dir $name
     $sums = Join-Path $dir 'SHA256SUMS.txt'
     Invoke-WebRequest -UseBasicParsing "$url/$name" -OutFile $zip
@@ -63,8 +63,8 @@
 | 再按一次、再次单击或点 **解锁全部** | 即使只想使用一个应用，输入一次正确的 PIN 也会解锁**所有已上锁的应用**。程序只恢复自己收起的窗口，不会启动已退出的程序。 |
 | 唤回任一已上锁的应用 | 主窗口重新显示时会弹出 PIN 验证框，验证成功后全部解锁。未出现窗口时，可在主界面点 **解锁全部**。 |
 | 取消或输错 PIN | 所有已上锁的应用保持锁定。连续输错 3 次会暂停验证 15 秒。 |
-| 退出并重新打开应用 | 当前源码中，解锁后重开应用会保持解锁，直到你再次统一上锁。上锁期间重开仍需验证 PIN。原版 v2.0.0 下载包在应用退出时会单独重新上锁。 |
-| 锁定期间 Edge 多出窗口 | 当前源码优先恢复原窗口。若同一 Edge 进程仍有原窗口可恢复，新出现的窗口会最小化到任务栏，所有标签页均保留。 |
+| 退出并重新打开应用 | 解锁后退出并重开应用，所有应用仍保持解锁，直到你再次统一上锁。上锁期间重开仍需验证 PIN。 |
+| 锁定期间 Edge 多出窗口 | 优先恢复原窗口。若同一 Edge 进程仍有原窗口可恢复，新出现的窗口会最小化到任务栏，所有标签页均保留。 |
 
 ## 本机数据和使用边界
 
@@ -84,7 +84,7 @@
 
 在 `WindowGuard.exe` 所在目录打开 PowerShell，运行 `.\Deploy.cmd --check`，再运行 `$LASTEXITCODE` 查看退出码。便携包的启动器只使用本地文件，当前会话已有实例时不会重复启动。外层一键脚本会检查已部署的程序文件，发现内容变化或文件缺失时，请换新目录解压。
 
-### 从联动版升级
+### 从旧版升级
 
 先用 ZoneDeck 或其他窗口管理工具恢复它们隐藏的窗口，再退出这些工具。解锁应用后，从托盘菜单正常退出旧版 Window Guard。旧版运行时，独立版会拒绝启动。
 

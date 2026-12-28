@@ -1,8 +1,8 @@
 # Third-party software · 第三方组件
 
-Window Guard v2.0.0 runs as a standalone Windows app. The [MIT license](LICENSE) covers the application. Third-party components retain their own licenses. ZoneDeck was an external program in earlier releases. The v2.0.0 launcher retrieves only the matching Window Guard portable archive and verifies it against the SHA-256 in `portable.txt`.
+Window Guard v2.0.1 runs as a standalone Windows app. The [MIT license](LICENSE) covers the application. Third-party components retain their own licenses. ZoneDeck was an external program in earlier releases. The v2.0.1 launcher retrieves only the matching Window Guard portable archive and verifies it against the SHA-256 in `portable.txt`.
 
-Window Guard v2.0.0 在 Windows 上独立运行。应用采用 [MIT 许可](LICENSE)，第三方组件保留各自的许可证。旧版曾与外部程序 ZoneDeck 联动。v2.0.0 一键部署脚本只下载同版 Window Guard 便携包，按 `portable.txt` 中的 SHA-256 校验。
+Window Guard v2.0.1 在 Windows 上独立运行。应用采用 [MIT 许可](LICENSE)，第三方组件保留各自的许可证。旧版曾与外部程序 ZoneDeck 联动。v2.0.1 一键部署脚本只下载同版 Window Guard 便携包，按 `portable.txt` 中的 SHA-256 校验。
 
 | Component / 组件 | Use / 用途 | Source and terms / 来源和许可 |
 | --- | --- | --- |

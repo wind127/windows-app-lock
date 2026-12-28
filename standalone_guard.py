@@ -26,7 +26,7 @@ from guard_ui import (Theme, StatusTable, ACCENT, BG, PAPER, DIM, INK, GREEN, RE
                       AMBER, SOFT, LINE, RAIL, icons_ready)
 
 TITLE='Window Guard'
-VERSION='2.0.0+local.2'
+VERSION='2.0.1'
 DENY={'explorer.exe','windowguard.exe','windowguardzd.exe',
       'taskmgr.exe','winlogon.exe','dwm.exe','csrss.exe','shellexperiencehost.exe','applicationframehost.exe',
       'powershell.exe','pwsh.exe','cmd.exe','conhost.exe','sihost.exe','systemsettings.exe','securityhealthsystray.exe'}

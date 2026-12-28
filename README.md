@@ -13,27 +13,27 @@ Click to enlarge. These v2.0.0 screenshots show the actual Simplified Chinese in
 ## Quick start
 
 ```text
-Follow https://github.com/wind127/windows-app-lock#quick-start to download the v2.0.0 OneClick ZIP and SHA256SUMS.txt into a new private folder, verify the ZIP, extract it, run .\Deploy.cmd --check and report the executable path and exit code without changing my open windows or asking for my PIN.
+Follow https://github.com/wind127/windows-app-lock#quick-start to download the v2.0.1 OneClick ZIP and SHA256SUMS.txt into a new private folder, verify the ZIP, extract it, run .\Deploy.cmd --check and report the executable path and exit code without changing my open windows or asking for my PIN.
 ```
 
-**Windows 10 or 11 x64** · Uses the built-in Windows PowerShell 5.1. No separate Python installation or ZoneDeck needed. If you used the linked edition, [migrate your profile](#upgrade-from-the-linked-edition) before opening the new app.
+**Windows 10 or 11 x64** · Uses the built-in Windows PowerShell 5.1. No separate Python installation or ZoneDeck needed. If you used an earlier version, [migrate your profile](#upgrade-from-an-earlier-version) before opening the new app.
 
-1. Download the [one-click ZIP](https://github.com/wind127/windows-app-lock/releases/download/v2.0.0/WindowGuard-v2.0.0-OneClick.zip), check its SHA-256 against [SHA256SUMS.txt](https://github.com/wind127/windows-app-lock/releases/download/v2.0.0/SHA256SUMS.txt) and extract it into a new private, writable folder outside synced storage.
+1. Download the [one-click ZIP](https://github.com/wind127/windows-app-lock/releases/download/v2.0.1/WindowGuard-v2.0.1-OneClick.zip), check its SHA-256 against [SHA256SUMS.txt](https://github.com/wind127/windows-app-lock/releases/download/v2.0.1/SHA256SUMS.txt) and extract it into a new private, writable folder outside synced storage.
 2. Double-click **`Deploy.cmd`**. It downloads the portable ZIP, verifies its SHA-256 against `portable.txt`, extracts it to `WindowGuard\` and starts the app after a successful self-check. Look for the dashboard or the shield in your system tray.
 3. Choose **设置 PIN** (set PIN) if needed and enter 4–12 digits. In **保护应用** (protected apps), choose **添加应用** (add app) to select a window from each of two running apps.
 
-**Offline setup** · Download the [complete portable ZIP](https://github.com/wind127/windows-app-lock/releases/download/v2.0.0/WindowGuard-v2.0.0-windows-x64.zip) and check its SHA-256. Extract it and run `WindowGuard\WindowGuard.exe`, keeping `_internal` intact. Alternatively, put the unopened ZIP next to the one-click `Deploy.cmd` under its original name and run the launcher.
+**Offline setup** · Download the [complete portable ZIP](https://github.com/wind127/windows-app-lock/releases/download/v2.0.1/WindowGuard-v2.0.1-windows-x64.zip) and check its SHA-256. Extract it and run `WindowGuard\WindowGuard.exe`, keeping `_internal` intact. Alternatively, put the unopened ZIP next to the one-click `Deploy.cmd` under its original name and run the launcher.
 
 ### Install and check without opening the app
 
-Paste this into PowerShell in a private, writable folder. It stops if `WindowGuard-v2.0.0` already exists. The one-click launcher installs files as needed, then runs the read-only application check. Expect exit code `0` and the executable path. No PIN or desktop interaction is needed.
+Paste this into PowerShell in a private, writable folder. It stops if `WindowGuard-v2.0.1` already exists. The one-click launcher installs files as needed, then runs the read-only application check. Expect exit code `0` and the executable path. No PIN or desktop interaction is needed.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $url = 'https://github.com/wind127/windows-app-lock/releases/download/v2.0.0'
-    $name = 'WindowGuard-v2.0.0-OneClick.zip'
-    $dir = (New-Item -ItemType Directory -Path '.\WindowGuard-v2.0.0').FullName
+    $url = 'https://github.com/wind127/windows-app-lock/releases/download/v2.0.1'
+    $name = 'WindowGuard-v2.0.1-OneClick.zip'
+    $dir = (New-Item -ItemType Directory -Path '.\WindowGuard-v2.0.1').FullName
     $zip = Join-Path $dir $name
     $sums = Join-Path $dir 'SHA256SUMS.txt'
     Invoke-WebRequest -UseBasicParsing "$url/$name" -OutFile $zip
@@ -63,8 +63,8 @@ Double-click the tray icon to open settings or right-click it for the menu. **�
 | Press again, click again or select **解锁全部** | One correct PIN unlocks **all** currently locked apps, even if you only need one. Window Guard restores the windows it hid. It won't restart apps you've closed. |
 | Bring back any locked app | A visible main window prompts for the same unlock-all PIN. If no window appears, use **解锁全部** in the dashboard. |
 | Cancel or enter the wrong PIN | All locks remain in place. Three consecutive mistakes pause retries for 15 seconds. |
-| Close and reopen an app | In the updated source, unlocked apps stay unlocked until you lock the group again. Locked apps still require a PIN on reopening. The original v2.0.0 download relocks each app separately on exit. |
-| An extra Edge window appears while locked | The updated source restores the original windows first. If an original window from the same Edge process can still be restored, the extra window stays minimized on the taskbar with its tabs intact. |
+| Close and reopen an app | Unlocked apps stay unlocked until you lock the group again. Reopening a locked app still requires a PIN. |
+| An extra Edge window appears while locked | Window Guard restores the original windows first. If an original window from the same Edge process can still be restored, the extra window stays minimized on the taskbar with its tabs intact. |
 
 ## Local data and limits
 
@@ -84,7 +84,7 @@ The **全局快捷键** (global shortcut) menu in the lower left offers **Ctrl +
 
 Open PowerShell in the folder containing `WindowGuard.exe` and run `.\Deploy.cmd --check`, then `$LASTEXITCODE`. The portable launcher uses local files only. It does not start another instance in the same session. The outer one-click launcher checks the existing program files before reuse. If they differ or the installation is incomplete, extract the package to a fresh folder.
 
-### Upgrade from the linked edition
+### Upgrade from an earlier version
 
 Restore any windows hidden by ZoneDeck or another tool before quitting those tools. Unlock your apps and exit the old Window Guard normally from its tray menu. The standalone edition will refuse to start while the old edition is running.
 
