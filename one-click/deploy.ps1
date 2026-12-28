@@ -56,7 +56,7 @@ function Get-GuardFingerprint([string]$Folder, [string]$Digest) {
 }
 
 function Install-GuardPortable([string]$Root) {
-    $asset = 'WindowGuard-v2.0.1-windows-x64.zip'
+    $asset = 'WindowGuard-v2.1.0-windows-x64.zip'
     $manifest = [IO.File]::ReadAllLines((Join-Path $Root 'portable.txt'))
     if ($manifest.Count -ne 2 -or $manifest[0] -cne 'wind127/windows-app-lock' -or
         $manifest[1] -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Invalid portable.txt.' }
@@ -77,7 +77,7 @@ function Install-GuardPortable([string]$Root) {
         if (![IO.File]::Exists($zip)) {
             $zip = Join-Path $stage $asset
             Write-Host "Downloading $asset ..."
-            Receive-GuardArchive "https://github.com/$repo/releases/download/v2.0.1/$asset" $zip
+            Receive-GuardArchive "https://github.com/$repo/releases/download/v2.1.0/$asset" $zip
         }
         Expand-GuardArchive $zip $digest $stage
         $app = Join-Path $stage 'WindowGuard'

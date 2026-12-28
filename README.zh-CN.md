@@ -13,27 +13,29 @@
 ## 快速开始
 
 ```text
-请按 https://github.com/wind127/windows-app-lock/blob/main/README.zh-CN.md#快速开始 在新建的个人目录下载 v2.0.1 一键部署包和 SHA256SUMS.txt，校验通过后解压，运行 .\Deploy.cmd --check 并报告程序路径和退出码，保持当前窗口不变，无需询问我的 PIN。
+请按 https://github.com/wind127/windows-app-lock/blob/main/README.zh-CN.md#快速开始 在新建的个人目录下载 v2.1.0 一键部署包和 SHA256SUMS.txt，校验通过后解压，运行 .\Deploy.cmd --check 并报告程序路径和退出码，保持当前窗口不变，无需询问我的 PIN。
 ```
 
 **适用于 Windows 10 / 11 x64**，使用系统自带的 Windows PowerShell 5.1，无需另装 Python 或 ZoneDeck。旧版用户请在首次打开新版前[迁移个人配置](#从旧版升级)。
 
-1. 下载[一键部署包](https://github.com/wind127/windows-app-lock/releases/download/v2.0.1/WindowGuard-v2.0.1-OneClick.zip)，按 [SHA256SUMS.txt](https://github.com/wind127/windows-app-lock/releases/download/v2.0.1/SHA256SUMS.txt) 核对 SHA-256，解压到一个新建的、仅自己可写且未开启云同步的目录。
+1. 下载[一键部署包](https://github.com/wind127/windows-app-lock/releases/download/v2.1.0/WindowGuard-v2.1.0-OneClick.zip)，按 [SHA256SUMS.txt](https://github.com/wind127/windows-app-lock/releases/download/v2.1.0/SHA256SUMS.txt) 核对 SHA-256，解压到一个新建的、仅自己可写且未开启云同步的目录。
 2. 双击 **`Deploy.cmd`**。脚本自动下载完整便携包，按 `portable.txt` 中的 SHA-256 校验，解压至同级 `WindowGuard\`，自检通过后启动程序。出现主界面或系统托盘的盾牌图标即表示启动成功。
 3. 若尚未设置 PIN，点击 **设置 PIN**，自行输入 4 至 12 位数字。进入 **保护应用**，点 **添加应用**，分别选择两个正在运行的应用窗口。
 
-**离线部署**可以直接下载[完整便携包](https://github.com/wind127/windows-app-lock/releases/download/v2.0.1/WindowGuard-v2.0.1-windows-x64.zip)，核对 SHA-256 并解压，保留完整的 `_internal` 目录，运行 `WindowGuard\WindowGuard.exe`。也可以把完整 ZIP 原名放在一键部署包的 `Deploy.cmd` 旁边，直接双击脚本。
+**界面语言**　Window Guard 默认跟随 Windows 显示语言，中文系统使用简体中文，其他系统使用英文。双击托盘图标打开设置，在左侧「全局快捷键」上方的「语言 / Language」中选择「跟随系统」「简体中文」或「English」。选择立即生效并保存到 `data/config.json`。触发记录随界面切换语言，原始日志保持不变。
+
+**离线部署**可以直接下载[完整便携包](https://github.com/wind127/windows-app-lock/releases/download/v2.1.0/WindowGuard-v2.1.0-windows-x64.zip)，核对 SHA-256 并解压，保留完整的 `_internal` 目录，运行 `WindowGuard\WindowGuard.exe`。也可以把完整 ZIP 原名放在一键部署包的 `Deploy.cmd` 旁边，直接双击脚本。
 
 ### 只部署和自检，暂不打开界面
 
-在个人可写目录打开 PowerShell，粘贴以下命令。如果已存在 `WindowGuard-v2.0.1` 目录，脚本会停止，避免覆盖。首次运行会写入部署文件，随后执行程序的只读自检。预期输出退出码 `0` 和程序路径，无需输入 PIN，也不会操作当前窗口。
+在个人可写目录打开 PowerShell，粘贴以下命令。如果已存在 `WindowGuard-v2.1.0` 目录，脚本会停止，避免覆盖。首次运行会写入部署文件，随后执行程序的只读自检。预期输出退出码 `0` 和程序路径，无需输入 PIN，也不会操作当前窗口。
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $url = 'https://github.com/wind127/windows-app-lock/releases/download/v2.0.1'
-    $name = 'WindowGuard-v2.0.1-OneClick.zip'
-    $dir = (New-Item -ItemType Directory -Path '.\WindowGuard-v2.0.1').FullName
+    $url = 'https://github.com/wind127/windows-app-lock/releases/download/v2.1.0'
+    $name = 'WindowGuard-v2.1.0-OneClick.zip'
+    $dir = (New-Item -ItemType Directory -Path '.\WindowGuard-v2.1.0').FullName
     $zip = Join-Path $dir $name
     $sums = Join-Path $dir 'SHA256SUMS.txt'
     Invoke-WebRequest -UseBasicParsing "$url/$name" -OutFile $zip
@@ -88,11 +90,9 @@
 
 先用 ZoneDeck 或其他窗口管理工具恢复它们隐藏的窗口，再退出这些工具。解锁应用后，从托盘菜单正常退出旧版 Window Guard。旧版运行时，独立版会拒绝启动。
 
-解压完整便携包，或在一键部署包目录运行 `.\Deploy.cmd --check`，先准备好新目录。备份旧版完整的 `data/` 目录。在新目录首次启动独立版前，将备份复制到新版 `WindowGuard.exe` 旁边，即可保留 PIN、应用列表和触发记录。请使用新版自带的 `_internal`。启动器不会自动卸载旧程序。请改用新版启动器，避免旧快捷方式同时启动 ZoneDeck。
+解压完整便携包，或在一键部署包目录运行 `.\Deploy.cmd --check`，先准备好新目录。备份旧版完整的 `data/` 目录。在新目录首次启动独立版前，将备份复制到新版 `WindowGuard.exe` 旁边，即可保留 PIN、应用列表、快捷键、语言偏好和触发记录。请使用新版自带的 `_internal`。启动器不会自动卸载旧程序。请改用新版启动器，避免旧快捷方式同时启动 ZoneDeck。
 
 ## 从源码运行
-
-**界面语言**　当前源码版默认跟随 Windows 显示语言。中文系统显示简体中文，其他系统显示英文。双击托盘图标打开设置，在左侧「全局快捷键」上方的「语言 / Language」中选择「跟随系统」「简体中文」或「English」。选择立即生效并保存到 `data/config.json`。触发记录随界面切换语言，原始日志保持不变。上面提供的 v2.0.1 下载包仍为中文界面。
 
 准备包含 `standalone_guard.py` 的源码目录，以及带 Tk 的 64 位 Python 3.11–3.12。在源码目录打开 PowerShell，运行以下命令。
 

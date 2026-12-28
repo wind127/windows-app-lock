@@ -25,7 +25,7 @@ function Set-ExampleArchive([string]$Extra = '', [string]$Repository = 'wind127/
 }
 
 function Receive-GuardArchive([string]$Url, [string]$Path) {
-    if ($Url -cne "https://github.com/wind127/windows-app-lock/releases/download/v2.0.1/$asset") {
+    if ($Url -cne "https://github.com/wind127/windows-app-lock/releases/download/v2.1.0/$asset") {
         throw 'Wrong download URL'
     }
     $state.downloads++
@@ -59,7 +59,7 @@ function Test-GuardSetup {
     try {
         $sample = Join-Path $folder 'fixture.zip'
         $manifest = Join-Path $folder 'portable.txt'
-        $asset = 'WindowGuard-v2.0.1-windows-x64.zip'
+        $asset = 'WindowGuard-v2.1.0-windows-x64.zip'
         $offline = Join-Path $folder $asset
         $state = @{ calls=''; downloads=0; checkCode=0; startCode=0 }
         Set-ExampleArchive -Repository 'example/other'
