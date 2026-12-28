@@ -17,14 +17,21 @@ class SampleWindows:
     def __init__(self):
         self.visible = {A: {MARK}, B: set()}
         self.hiding_failed = False
+        self.minimized = set()
+        self.gone = set()
 
     def hide(self, app, ref):
         if not self.hiding_failed:
             self.visible[app].discard(ref)
         return not self.hiding_failed
 
-    def restore(self, app, ref):
+    def restore(self, app, ref, *, minimize=False):
+        if ref in self.gone:
+            return False
         self.visible[app].add(ref)
+        if minimize:
+            self.minimized.add(ref)
+        return True
 
 
 class GuardTests(unittest.TestCase):
@@ -127,6 +134,47 @@ class GuardTests(unittest.TestCase):
         self.manager.verify(A,'024893')
         self.assertEqual({NEW},self.windows.visible[A])
 
+    def test_edge_restores_original_windows_without_popping_up_additions(self):
+        first, second, extra = (301, 50), (302, 50), (303, 50)
+        self.windows.visible[B] = {first, second}
+        self.manager.lock()
+        self.windows.visible[B].update({first, extra})
+        self.tick()
+        self.manager.cancel()
+        self.manager.lock()  # A repeated lock must keep the first snapshot.
+        self.manager.request(A, manual=True)
+        self.assertEqual('成功', self.manager.verify(A, '024893'))
+        self.assertEqual({first, second, extra}, self.windows.visible[B])
+        self.assertEqual({extra}, self.windows.minimized)
+        self.assertEqual({MARK}, self.windows.visible[A])
+        self.assertFalse(self.saved)
+        self.windows.minimized.clear()  # User brings the new window back.
+        self.manager.lock()
+        self.manager.request(B, manual=True)
+        self.assertEqual('成功', self.manager.verify(B, '024893'))
+        self.assertFalse(self.windows.minimized)
+
+    def test_edge_does_not_minimize_the_only_remaining_window(self):
+        self.windows.visible[B].add(NEW)
+        self.manager.lock()
+        self.windows.gone.add(NEW)
+        replacement = (201, NEW[1])
+        self.windows.visible[B].add(replacement)
+        self.tick()
+        self.assertEqual('成功', self.manager.verify(B, '024893'))
+        self.assertEqual({replacement}, self.windows.visible[B])
+        self.assertFalse(self.windows.minimized)
+
+    def test_extra_windows_of_other_apps_or_another_browser_process_are_preserved(self):
+        self.windows.visible[B].add(NEW)
+        self.manager.lock()
+        self.windows.visible[A].add((201, MARK[1]))
+        self.windows.visible[B].add((202, NEW[1]+1))
+        self.tick()
+        self.assertEqual('成功', self.manager.verify(A, '024893'))
+        self.assertFalse(self.windows.minimized)
+        self.assertEqual({A: 2, B: 2}, {app: len(refs) for app,refs in self.windows.visible.items()})
+
     def test_failed_hide_does_not_flood_the_log(self):
         self.windows.hiding_failed = True
         self.manager.lock()
@@ -135,23 +183,50 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(any(r[-1]=='遮挡失败' for r in self.events))
         self.assertLess(len(self.events),6)
 
-    def test_arm_again_when_last_process_exits(self):
+    def test_reopen_after_unlock_waits_for_next_manual_lock(self):
+        third = 'SampleChat.exe'
+        apps = {A, B, third}
+        self.manager.apps.append(third)
+        self.windows.visible[B].add(NEW)
+        self.windows.visible[third] = {(103, 31)}
         self.manager.lock()
-        self.manager.request(A)
-        self.manager.verify(A,'024893')
+        self.manager.request(B)
+        self.assertEqual('成功', self.manager.verify(B, '024893'))
+        before = self.events.copy()
+        self.windows.visible[A].clear()
         self.manager.closed(A)
-        self.assertIn(A,self.saved)
+        reopened = (104, 41)
+        self.windows.visible[A].add(reopened)
+        self.tick()
+        self.assertFalse(self.manager.armed)
+        self.assertFalse(self.saved)
         self.assertFalse(self.manager.pending)
+        self.assertEqual(before, self.events)
+        visible = {name: set(refs) for name, refs in self.windows.visible.items()}
+        self.assertEqual({reopened}, visible[A])
+        self.manager.lock()
+        self.assertEqual(apps, self.saved)
+        self.assertFalse(any(self.windows.visible.values()))
+        self.manager.request(A, manual=True)
+        self.assertEqual('成功', self.manager.verify(A, '024893'))
+        self.assertEqual(visible, self.windows.visible)
+        self.assertFalse(self.saved)
 
-    def test_partial_rearm_is_not_a_global_lock(self):
+    def test_reopen_while_locked_keeps_group_locked_and_forgets_dead_window(self):
         self.manager.lock()
         self.manager.request(A)
-        self.manager.verify(A,'024893')
-        self.manager.closed(B)
-        self.assertFalse(self.manager.all_locked)
-        self.manager.lock()
-        self.assertTrue(self.manager.all_locked)
+        self.manager.closed(A)
+        self.assertFalse(self.manager.pending)
+        self.assertNotIn(A, self.manager.held)
+        self.assertEqual(set(APPS), self.saved)
+        self.windows.visible[A].add(NEW)
+        self.tick()
+        self.assertEqual([A], self.manager.pending)
         self.assertFalse(self.windows.visible[A])
+        self.assertTrue(self.manager.all_locked)
+        self.assertEqual('成功', self.manager.verify(A, '024893'))
+        self.assertEqual({NEW}, self.windows.visible[A])
+        self.assertFalse(self.saved)
 
     def test_relocking_invalidates_a_pending_unlock(self):
         self.manager.lock()
@@ -162,7 +237,7 @@ class GuardTests(unittest.TestCase):
         self.assertEqual('无待验证请求',self.manager.verify(A,'024893'))
         self.assertTrue(self.manager.all_locked)
 
-    def test_unlock_all_verifies_and_persists_once_then_rearms(self):
+    def test_unlock_all_verifies_and_persists_once_then_manual_lock_works(self):
         self.manager.lock()
         self.windows.visible[A].add(MARK)
         self.windows.visible[B].add(NEW)
@@ -198,7 +273,8 @@ class GuardTests(unittest.TestCase):
         self.assertEqual({NEW}, self.windows.visible[B])
         self.windows.visible[B].clear()
         self.manager.closed(B)
-        self.assertEqual({B}, self.saved)
+        self.assertFalse(self.saved)
+        self.assertFalse(self.manager.armed)
 
     def test_cancel_all_and_stale_requests_preserve_every_lock(self):
         self.manager.lock()

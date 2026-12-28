@@ -26,7 +26,7 @@ from guard_ui import (Theme, StatusTable, ACCENT, BG, PAPER, DIM, INK, GREEN, RE
                       AMBER, SOFT, LINE, RAIL, icons_ready)
 
 TITLE='Window Guard'
-VERSION='2.0.0'
+VERSION='2.0.0+local.2'
 DENY={'explorer.exe','windowguard.exe','windowguardzd.exe',
       'taskmgr.exe','winlogon.exe','dwm.exe','csrss.exe','shellexperiencehost.exe','applicationframehost.exe',
       'powershell.exe','pwsh.exe','cmd.exe','conhost.exe','sihost.exe','systemsettings.exe','securityhealthsystray.exe'}
@@ -659,7 +659,6 @@ class StandaloneGuard:
             self.guard.release(app)
             self.guard.apps.remove(app)
             self.view.forget_app(app)
-            self.guard.once_protected.discard(app)
             self.windows.configure(self.cfg['protected_apps'])
             self.update_prompt()
 

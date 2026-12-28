@@ -119,6 +119,76 @@ class RealWindow(unittest.TestCase):
         self.assertEqual('normal',root.state())
         self.assertTrue(ui.hotkey_box.instate(['disabled']))
 
+    def test_reopen_after_unlock_keeps_three_apps_together(self):
+        require_isolated()
+        from unittest.mock import Mock
+        from standalone_guard import StandaloneGuard, read_json
+        import window_guard as wg
+
+        apps=('DemoNotes.exe','SampleBrowser.exe','SampleChat.exe')
+        first=apps[0]
+        value=str(100000+secrets.randbelow(900000))
+        cfg=dict(protected_apps=[dict(name=name,path='') for name in apps],
+                 pin=wg.make_pin(value))
+        visible={name:{(100+i,20+i)} for i,name in enumerate(apps)}
+        windows=Mock(running=set(apps),visible=visible,events=[],hide_failures=[])
+        windows.snapshot.side_effect=lambda: {name:refs.copy() for name,refs in visible.items()}
+
+        def hide(name,ref):
+            visible[name].remove(ref)
+            return True
+
+        windows.hide.side_effect=hide
+        windows.restore.side_effect=lambda name,ref: visible[name].add(ref)
+        folder=Path(self.enterContext(tempfile.TemporaryDirectory(prefix='guard-reopen-')))
+        root=tk.Tk()
+        root.withdraw()
+        ui=StandaloneGuard(root,folder,cfg,windows,tray=False)
+        self.addCleanup(ui.shutdown)
+
+        def scan():
+            # Drive the normal running-set comparison without timing sleeps.
+            root.after_cancel(ui.timer)
+            ui._last_scan=0
+            ui.tick()
+            self.assertEqual(windows.running,ui.last_running)
+
+        def unlock_once():
+            self.assertEqual(set(apps),ui.prompt_scope)
+            labels=[w.cget('text') for w in ui.pin_entry.master.winfo_children()
+                    if isinstance(w,tk.Label)]
+            self.assertTrue(any('解锁 3 个应用' in text for text in labels),labels)
+            ui.pin_entry.insert(0,value)
+            ui.confirm.invoke()
+            self.assertIsNone(ui.prompt)
+            self.assertFalse(ui.guard.armed)
+            self.assertEqual([],read_json(folder/'state.json')['armed'])
+            self.assertTrue(all(visible.values()))
+
+        ui._dispatch('toggle')
+        self.assertFalse(any(visible.values()))
+        ui._dispatch('toggle')
+        unlock_once()
+        windows.running.remove(first)
+        visible[first].clear()
+        scan()
+        self.assertFalse(ui.guard.armed)
+        windows.running.add(first)
+        visible[first].add((200,40))
+        scan()
+        self.assertIsNone(ui.prompt)
+        self.assertTrue(all(visible.values()))
+        self.assertEqual([],read_json(folder/'state.json')['armed'])
+
+        ui._dispatch('toggle')
+        self.assertEqual(set(apps),ui.guard.armed)
+        self.assertFalse(any(visible.values()))
+        self.assertIsNone(ui.prompt)
+        visible[first].add((200,40))
+        scan()
+        unlock_once()
+        self.assertEqual({(200,40)},visible[first])
+
     def test_windows_activation_and_pin(self):
         require_isolated()
         import window_guard as wg
@@ -306,7 +376,7 @@ class RealWindow(unittest.TestCase):
                 button.invoke()
             root.after(250,confirm_dialog)
             self.assertTrue(desk.authorize())
-            fixture=dict(name='DemoNotes.exe',title='Example',path=r'X:\Example\DemoNotes.exe')
+            fixture=dict(name='DemoNotes.exe',title='Example',path=str(folder/'DemoNotes.exe'))
             with patch.object(wg,'visible_apps',return_value=[fixture]), \
                  patch.object(desk,'authorize',return_value=True), \
                  patch.object(desk,'add_app') as added:

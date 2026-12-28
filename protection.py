@@ -16,10 +16,10 @@ class Protection:
         self.armed = set()
         self.pending = []
         self.held = defaultdict(set)
+        self._edge_at_lock = {}
         self._failed = defaultdict(set)
         self._failures = 0
         self.until = 0.0
-        self.once_protected = set()
         self.revision = 0
 
     @property
@@ -34,10 +34,12 @@ class Protection:
         self.revision += 1
         self.cancel()
         for app in targets:
+            visible = set(self.windows.visible.get(app, ()))
+            if app.casefold() == 'msedge.exe' and app not in self.armed:
+                self._edge_at_lock[app] = visible
             self.armed.add(app)
-            self.once_protected.add(app)
             self.record(app, '离席保护', '已静默上锁')
-            self._cover(app, set(self.windows.visible.get(app, ())))
+            self._cover(app, visible)
         self.persist(self.armed)
 
     def _cover(self, app, visible):
@@ -105,15 +107,29 @@ class Protection:
         self.persist(self.armed)
         for app in sorted(targets):
             self._failed.pop(app, None)
-            for ref in self.held.pop(app, ()):
-                self.windows.restore(app, ref)
+            held = self.held.pop(app, set())
+            original = held.intersection(self._edge_at_lock.pop(app, ()))
+            restored_pids = set()
+            for ref in original:
+                if self.windows.restore(app, ref):
+                    restored_pids.add(ref[1])
+            # An extra Edge window can appear before the PIN is accepted.
+            # Keep it reachable without covering the original. Never close it
+            # or assume it is empty. If no original survived, show it normally.
+            for ref in held - original:
+                if restored_pids and ref[1] in restored_pids:
+                    if self.windows.restore(app, ref, minimize=True):
+                        self.record(app, '窗口恢复', '新增窗口请求最小化')
+                    else:
+                        self.windows.restore(app, ref)
+                else:
+                    self.windows.restore(app, ref)
 
     def closed(self, app):
+        # Window identities expire with the process. Exiting must neither arm
+        # an unlocked app nor release an existing lock on its next launch.
         if app in self.pending:
             self.pending.remove(app)
         self.held.pop(app, None)
+        self._edge_at_lock.pop(app, None)
         self._failed.pop(app, None)
-        if self.pin and app in self.once_protected and app not in self.armed:
-            self.armed.add(app)
-            self.persist(self.armed)
-            self.record(app, '程序已退出', '已重新上锁')

@@ -63,7 +63,8 @@ Double-click the tray icon to open settings or right-click it for the menu. **�
 | Press again, click again or select **解锁全部** | One correct PIN unlocks **all** currently locked apps, even if you only need one. Window Guard restores the windows it hid. It won't restart apps you've closed. |
 | Bring back any locked app | A visible main window prompts for the same unlock-all PIN. If no window appears, use **解锁全部** in the dashboard. |
 | Cancel or enter the wrong PIN | All locks remain in place. Three consecutive mistakes pause retries for 15 seconds. |
-| Exit a previously locked app | It locks again after all matching processes exit. Background processes can delay this. |
+| Close and reopen an app | In the updated source, unlocked apps stay unlocked until you lock the group again. Locked apps still require a PIN on reopening. The original v2.0.0 download relocks each app separately on exit. |
+| An extra Edge window appears while locked | The updated source restores the original windows first. If an original window from the same Edge process can still be restored, the extra window stays minimized on the taskbar with its tabs intact. |
 
 ## Local data and limits
 

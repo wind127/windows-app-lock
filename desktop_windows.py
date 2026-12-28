@@ -107,7 +107,7 @@ class DesktopWindows:
         procs=wg.processes()
         if not procs:
             return
-        # A same-named executable elsewhere must not prevent relocking on exit.
+        # Only the configured executable counts as running.
         matches={}
         for pid,proc in procs.items():
             name=self.names.get(proc['name'].casefold())
@@ -184,10 +184,10 @@ class DesktopWindows:
             self._queued[ref]=time.monotonic()
         return ok
 
-    def restore(self, app, ref):
+    def restore(self, app, ref, *, minimize=False):
         self._queued.pop(ref,None)
         self._delayed.discard(ref)
-        mode=7 if ref in self._minimized else 8  # Preserve minimized/maximized state, no activation.
+        mode=7 if minimize or ref in self._minimized else 8  # No activation.
         self._minimized.discard(ref)
         if self._same(app,ref):
             return bool(_async(ref[0],mode))

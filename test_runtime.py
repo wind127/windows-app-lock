@@ -40,12 +40,12 @@ class Checks(unittest.TestCase):
     def test_config_import_is_separate(self):
         folder=Path(self.enterContext(tempfile.TemporaryDirectory()))
         original=folder/'reference.json'
-        config=dict(protected_apps=[dict(name='test.exe',path=r'F:\Demo\test.exe')],pin=wg.make_pin('415726'),start_with_windows=True)
+        config=dict(protected_apps=[dict(name='test.exe',path=str(folder/'test.exe'))],pin=wg.make_pin('415726'),start_with_windows=True)
         source=json.dumps(config)
         original.write_text(source,encoding='utf-8')
         appdata=folder/'local'
         cfg=guard.load_local(appdata, original)
-        self.assertEqual(1,len(cfg['protected_apps']))
+        self.assertEqual(config['protected_apps'],cfg['protected_apps'])
         self.assertTrue(wg.check_pin('415726',cfg['pin']))
         self.assertNotIn('415726',(appdata/'config.json').read_text(encoding='utf-8'))
         self.assertEqual(source, original.read_text(encoding='utf-8'))
@@ -142,22 +142,25 @@ class StartupTests(unittest.TestCase):
 class Edges(unittest.TestCase):
     def test_different_path_does_not_keep_an_exited_target_running(self):
         import desktop_windows as d
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         name = 'DemoNotes.exe'
-        win = d.DesktopWindows([dict(name=name, path=r'X:\Demo\DemoNotes.exe')])
+        win = d.DesktopWindows([dict(name=name, path=str(folder/'Demo'/name))])
         with patch.object(wg, 'processes', return_value={23783: {'name':name}}), \
-             patch.object(wg, 'process_path', return_value=r'X:\Copy\DemoNotes.exe'):
+             patch.object(wg, 'process_path', return_value=str(folder/'Copy'/name)):
             win._reload(42)
         self.assertEqual(set(), win.running)
         self.assertEqual({}, win._pids)
 
     def test_same_filename_elsewhere_not_locked(self):
         import desktop_windows as d
-        win=d.DesktopWindows([dict(name='msedge.exe',path=r'F:\Edge\msedge.exe')])
-        with patch.object(wg,'process_path',return_value=r'E:\other\msedge.exe'):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        browser = str(folder/'Edge'/'msedge.exe')
+        win=d.DesktopWindows([dict(name='msedge.exe',path=browser)])
+        with patch.object(wg,'process_path',return_value=str(folder/'other'/'msedge.exe')):
             self.assertFalse(win.accepts('msedge.exe',99,238081))
-        with patch.object(wg,'process_path',return_value=r'f:\Edge\msedge.exe'):
+        with patch.object(wg,'process_path',return_value=browser.swapcase()):
             self.assertTrue(win.accepts('msedge.exe',99,238081))
-        prefix=r'F:\Program Files\WindowsApps\OpenAI.Codex_'
+        prefix=str(folder/'Program Files'/'WindowsApps'/'OpenAI.Codex_')
         suffix=r'_x64__testid\app\ChatGPT.exe'
         win=d.DesktopWindows([dict(name='ChatGPT.exe',path=prefix+'1.2.3.4'+suffix)])
         with patch.object(wg,'process_path',return_value=prefix+'3.1.4.0'+suffix):
@@ -196,3 +199,18 @@ class Edges(unittest.TestCase):
         w.settle(2)
         w.visible[app]={ref}
         self.assertEqual({app:{ref}},w.settle(2.2))
+
+    def test_edge_extra_uses_nonactivating_minimize_for_one_restore_only(self):
+        import desktop_windows as d
+        app = 'msedge.exe'
+        ref = (4321, 321)
+        win = DesktopWindows([dict(name=app, path='')])
+        with patch.object(win, '_same', return_value=True), \
+             patch.object(d, '_async', return_value=True) as show:
+            self.assertTrue(win.restore(app, ref, minimize=True))
+            show.assert_called_once_with(ref[0], 7)
+            self.assertTrue(win.restore(app, ref))
+            show.assert_called_with(ref[0], 8)
+            win._same.return_value = False
+            self.assertFalse(win.restore(app, ref, minimize=True))
+            self.assertEqual(2, show.call_count)
