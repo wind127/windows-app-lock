@@ -16,7 +16,11 @@ Click to enlarge. These v2.0.0 screenshots show the actual Simplified Chinese in
 Follow https://github.com/wind127/windows-app-lock#quick-start to download the v2.1.0 OneClick ZIP and SHA256SUMS.txt into a new private folder, verify the ZIP, extract it, run .\Deploy.cmd --check and report the executable path and exit code without changing my open windows or asking for my PIN.
 ```
 
-**Windows 10 or 11 x64** · Uses the built-in Windows PowerShell 5.1. No separate Python installation or ZoneDeck needed. If you used an earlier version, [migrate your profile](#upgrade-from-an-earlier-version) before opening the new app.
+**Windows 10 or 11 x64** · Uses the built-in Windows PowerShell 5.1. No separate Python installation or ZoneDeck needed.
+
+**Upgrading?** Restore any hidden windows, unlock your apps and exit the old version. Use [install and check without opening the app](#install-and-check-without-opening-the-app) below. Wait for `Deploy.cmd --check` to exit with code `0`, then [back up and migrate the old `data/` folder](#upgrade-from-an-earlier-version) **before the first launch**. Skip the fresh-install steps.
+
+### Fresh install
 
 1. Download the [one-click ZIP](https://github.com/wind127/windows-app-lock/releases/download/v2.1.0/WindowGuard-v2.1.0-OneClick.zip), check its SHA-256 against [SHA256SUMS.txt](https://github.com/wind127/windows-app-lock/releases/download/v2.1.0/SHA256SUMS.txt) and extract it into a new private, writable folder outside synced storage.
 2. Double-click **`Deploy.cmd`**. It downloads the portable ZIP, verifies its SHA-256 against `portable.txt`, extracts it to `WindowGuard\` and starts the app after a successful self-check. Look for the dashboard or the shield in your system tray.

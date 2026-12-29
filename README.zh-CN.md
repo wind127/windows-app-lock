@@ -16,7 +16,11 @@
 请按 https://github.com/wind127/windows-app-lock/blob/main/README.zh-CN.md#快速开始 在新建的个人目录下载 v2.1.0 一键部署包和 SHA256SUMS.txt，校验通过后解压，运行 .\Deploy.cmd --check 并报告程序路径和退出码，保持当前窗口不变，无需询问我的 PIN。
 ```
 
-**适用于 Windows 10 / 11 x64**，使用系统自带的 Windows PowerShell 5.1，无需另装 Python 或 ZoneDeck。旧版用户请在首次打开新版前[迁移个人配置](#从旧版升级)。
+**适用于 Windows 10 / 11 x64**，使用系统自带的 Windows PowerShell 5.1，无需另装 Python 或 ZoneDeck。
+
+**从旧版升级？** 先恢复隐藏的窗口，解锁应用并退出旧版。跳过下面的全新安装步骤，按[只部署和自检](#只部署和自检暂不打开界面)运行 `Deploy.cmd --check`。确认退出码为 `0` 后，[备份并迁移旧版的 `data/` 目录](#从旧版升级)，**完成后再首次启动新版**。
+
+### 全新安装
 
 1. 下载[一键部署包](https://github.com/wind127/windows-app-lock/releases/download/v2.1.0/WindowGuard-v2.1.0-OneClick.zip)，按 [SHA256SUMS.txt](https://github.com/wind127/windows-app-lock/releases/download/v2.1.0/SHA256SUMS.txt) 核对 SHA-256，解压到一个新建的、仅自己可写且未开启云同步的目录。
 2. 双击 **`Deploy.cmd`**。脚本自动下载完整便携包，按 `portable.txt` 中的 SHA-256 校验，解压至同级 `WindowGuard\`，自检通过后启动程序。出现主界面或系统托盘的盾牌图标即表示启动成功。
