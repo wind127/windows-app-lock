@@ -6,9 +6,9 @@ Stepping away from a shared Windows PC? Press **Ctrl + Alt + Q** to hide and loc
 
 | 1 · Hide two apps | 2 · Enter one PIN | 3 · Check the result |
 | --- | --- | --- |
-| [![DemoNotes and DemoMail are running but both locked](docs/demo/silent-lock.png)](docs/demo/silent-lock.png) | [![A single PIN prompt offers to unlock both apps](docs/demo/pin-prompt.png)](docs/demo/pin-prompt.png) | [![Local activity shows a failed attempt, cancellation and successful retry](docs/demo/activity.png)](docs/demo/activity.png) |
+| [![DemoNotes and DemoMail are running but both locked](docs/demo/silent-lock.en.png)](docs/demo/silent-lock.en.png) | [![A single PIN prompt offers to unlock both apps](docs/demo/pin-prompt.en.png)](docs/demo/pin-prompt.en.png) | [![Local activity shows a failed attempt, cancellation and successful retry](docs/demo/activity.en.png)](docs/demo/activity.en.png) |
 
-Click to enlarge. These v2.0.0 screenshots show the actual Simplified Chinese interface on an isolated Windows desktop with two test windows and simulated tray events.
+Click to enlarge. These screenshots show the English interface in v2.1.0 on an isolated Windows test desktop. The two app names and lock events are simulated.
 
 ## Quick start
 
