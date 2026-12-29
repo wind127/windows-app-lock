@@ -88,6 +88,12 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.log.recent(1), [good])
         self.assertEqual(self.log.recent(), [good])
 
+    def test_oversized_line_is_skipped_in_bounded_reads(self):
+        self.assertTrue(self.log.record("系统", "系统状态", "监控已恢复"))
+        good = self.files[self.today]
+        self.files[self.today] = good + b" " * 50000 + good + good
+        self.assertEqual(self.log.recent(), [json.loads(good)] * 2)
+
     def test_failure_does_not_raise(self):
         self.mkdir.side_effect = PermissionError
         self.assertFalse(self.log.record("系统", "系统状态", "失败"))

@@ -15,6 +15,8 @@ from threading import Lock
 _TEXT = re.compile(r"[\u4e00-\u9fff]{1,32}")
 _EXE = re.compile(r'[^<>:"/\\|?*\x00-\x1f]{1,251}\.[eE][xX][eE]')
 _FIELDS = {"time", "app", "event", "result"}
+# 写入的字段都有长度上限，完整记录不足 2 KiB。损坏行分块跳过。
+_LINE_LIMIT = 4096
 
 
 def _valid(app: str, event: str, result: str) -> bool:
@@ -90,7 +92,11 @@ class History:
                     continue
                 tail = deque(maxlen=limit - len(rows))
                 with path.open("rb") as src:
-                    for line in src:
+                    while line := src.readline(_LINE_LIMIT + 1):
+                        if len(line) > _LINE_LIMIT:
+                            while line and not line.endswith(b"\n"):
+                                line = src.readline(_LINE_LIMIT)
+                            continue
                         entry = _parse(line, day)
                         if entry is not None:
                             tail.append(entry)
